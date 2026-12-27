@@ -6,3 +6,6 @@ captures/
 .pio/
 draft.md
 *.wav
+
+/timing_results/
+/presets/timing/[a-zA-Z]*.json

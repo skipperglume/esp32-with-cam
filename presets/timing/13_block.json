@@ -1,0 +1,23 @@
+{
+  "clock": "periodic",
+  "period_ms": 10,
+  "deadline_ms": 50,
+  "frequency_hz": 2.0,
+  "amplitude": 100,
+  "noise": 0,
+  "algorithm": "average",
+  "window": 8,
+  "iterations": 0,
+  "service_ms": 20,
+  "capacity": 20,
+  "policy": "block",
+  "load_pct": 0,
+  "producer_priority": 3,
+  "consumer_priority": 2,
+  "load_priority": 1,
+  "producer_core": "1",
+  "consumer_core": "1",
+  "load_core": "1",
+  "duration_s": 10,
+  "producer_work_ms": 0
+}

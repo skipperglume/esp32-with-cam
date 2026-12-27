@@ -1,5 +1,7 @@
 # ESP32-EYE over USB
 
+Try [TimingRTOS](rtos/TimingRTOS/README.md) to compare five clocks, queue policies and task priorities in a [Jupyter dashboard](timing_rtos.ipynb).
+
 Try [PiRTOS](rtos/PiRTOS/README.md) for a standalone FreeRTOS lesson on scheduling and dual-core computation.
 
 For microphone-only firmware, see [EyeMic](firmware/EyeMic/README.md). It has a separate PlatformIO project and runs at 921600 or 460800 baud.
