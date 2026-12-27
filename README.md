@@ -1,5 +1,7 @@
 # ESP32-EYE over USB
 
+For microphone-only firmware, see [EyeMic](firmware/EyeMic/README.md). It has a separate PlatformIO project and runs at 921600 or 460800 baud.
+
 Run from this folder on the laptop. Python runs on the laptop. The original ESP32-EYE needs compatible firmware to send images through its USB serial bridge.
 
 ```bash

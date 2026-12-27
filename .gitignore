@@ -5,3 +5,4 @@ captures/
 .buildenv/
 .pio/
 draft.md
+*.wav
