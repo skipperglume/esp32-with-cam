@@ -132,3 +132,31 @@ Python on laptop                         ESP32-EYE
 ```
 
 If the camera fails, the firmware sends an `ERR` line instead of a JPEG header. Python checks the received length and decodes the JPEG before saving it, so an incomplete transfer does not create a photo file.
+
+## Adjust a saved photo
+
+Open [color_balance.ipynb](color_balance.ipynb) to compare the latest JPEG with an adjusted preview. Tune black and white points, gamma, RGB gains and saturation. Export is optional and saves a separate PNG. No serial connection or firmware changes are needed.
+
+## EyeUSB 2.1 color and exposure controls
+
+Upload the updated firmware before using the new controls. Restart the notebook kernel to reload esp32eye.py.
+
+```python
+from esp32eye import ESP32Eye
+from IPython.display import Image, display
+
+with ESP32Eye("/dev/ttyUSB0") as eye:
+    print(eye.configure(contrast=1, saturation=1, white_balance=True,
+                        awb_gain=True, wb_mode=0, auto_exposure=True, auto_gain=True))
+    display(Image(filename=str(eye.capture())))
+```
+
+| Python option | Accepted values |
+|---|---|
+| contrast, saturation | −2 to 2 |
+| white_balance, awb_gain, auto_exposure, auto_gain, lens_correction | True or False |
+| wb_mode | 0 for automatic, 1–4 for sensor presets |
+| exposure | 0–1200 in sensor units |
+| gain | 0–30 in sensor units |
+
+Python disables the corresponding automatic control before setting manual exposure or gain. For direct serial use, send `SET AUTO_EXPOSURE 0` before `SET EXPOSURE 300`, for example. All setting names use uppercase on the wire and switches use 0 or 1. INFO CAMERA reports driver settings, which may differ from instantaneous values chosen by automatic controls.

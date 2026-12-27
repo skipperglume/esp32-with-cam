@@ -45,7 +45,7 @@ void loop() {
   if (command == "INFO SYSTEM") {
     uint8_t mac[6];
     esp_efuse_mac_get_default(mac);
-    Serial.printf("{\"firmware\":\"EyeUSB 2\",\"chip\":\"%s\",\"revision\":%u,"
+    Serial.printf("{\"firmware\":\"EyeUSB 2.1\",\"chip\":\"%s\",\"revision\":%u,"
                   "\"cores\":%u,\"cpu_mhz\":%u,\"flash_bytes\":%u,\"flash_hz\":%u,"
                   "\"sdk\":\"%s\",\"sketch_bytes\":%u,\"free_sketch_bytes\":%u,"
                   "\"mac\":\"%02x:%02x:%02x:%02x:%02x:%02x\",\"uptime_ms\":%u}\n",
@@ -70,26 +70,55 @@ void loop() {
     sensor_t *cameraSensor = esp_camera_sensor_get();
     if (command.startsWith("SET ")) {
       int result = -1;
-      int value;
-      char extra;
       if (command == "SET SIZE VGA" || command == "SET SIZE QVGA") {
         result = cameraSensor->set_framesize(cameraSensor, command.endsWith("QVGA") ? FRAMESIZE_QVGA : FRAMESIZE_VGA);
-      } else if (sscanf(command.c_str(), "SET QUALITY %d%c", &value, &extra) == 1
-                 && value >= 10 && value <= 40) {
-        result = cameraSensor->set_quality(cameraSensor, value);
-      } else if (sscanf(command.c_str(), "SET BRIGHTNESS %d%c", &value, &extra) == 1
-                 && value >= -2 && value <= 2) {
-        result = cameraSensor->set_brightness(cameraSensor, value);
+      } else {
+        struct Control {
+          const char *name;
+          int low, high;
+          int (*apply)(sensor_t *, int);
+        };
+        const Control controls[] = {
+          {"QUALITY", 10, 40, cameraSensor->set_quality},
+          {"BRIGHTNESS", -2, 2, cameraSensor->set_brightness},
+          {"CONTRAST", -2, 2, cameraSensor->set_contrast},
+          {"SATURATION", -2, 2, cameraSensor->set_saturation},
+          {"WHITE_BALANCE", 0, 1, cameraSensor->set_whitebal},
+          {"AWB_GAIN", 0, 1, cameraSensor->set_awb_gain},
+          {"WB_MODE", 0, 4, cameraSensor->set_wb_mode},
+          {"AUTO_EXPOSURE", 0, 1, cameraSensor->set_exposure_ctrl},
+          {"EXPOSURE", 0, 1200, cameraSensor->set_aec_value},
+          {"AUTO_GAIN", 0, 1, cameraSensor->set_gain_ctrl},
+          {"GAIN", 0, 30, cameraSensor->set_agc_gain},
+          {"LENS_CORRECTION", 0, 1, cameraSensor->set_lenc},
+        };
+        char name[24], extra;
+        long value;
+        if (sscanf(command.c_str(), "SET %23s %ld%c", name, &value, &extra) == 2) {
+          for (const auto &control : controls) {
+            if (strcmp(name, control.name) == 0 && control.apply &&
+                value >= control.low && value <= control.high) {
+              result = control.apply(cameraSensor, value);
+              break;
+            }
+          }
+        }
       }
       if (result != 0) {
         Serial.println("ERR invalid or unsupported setting");
         return;
       }
     }
+    const auto &state = cameraSensor->status;
     Serial.printf("{\"status\":\"ESP_OK\",\"pid\":\"0x%x\",\"format\":\"JPEG\","
-                  "\"size\":\"%s\",\"quality\":%u,\"brightness\":%d}\n",
-                  cameraSensor->id.PID, cameraSensor->status.framesize == FRAMESIZE_QVGA ? "QVGA" : "VGA",
-                  cameraSensor->status.quality, cameraSensor->status.brightness);
+                  "\"size\":\"%s\",\"quality\":%u,\"brightness\":%d,"
+                  "\"contrast\":%d,\"saturation\":%d,\"white_balance\":%u,"
+                  "\"awb_gain\":%u,\"wb_mode\":%u,\"auto_exposure\":%u,"
+                  "\"exposure\":%u,\"auto_gain\":%u,\"gain\":%u,\"lens_correction\":%u}\n",
+                  cameraSensor->id.PID, state.framesize == FRAMESIZE_QVGA ? "QVGA" : "VGA",
+                  state.quality, state.brightness, state.contrast, state.saturation,
+                  state.awb, state.awb_gain, state.wb_mode, state.aec,
+                  state.aec_value, state.agc, state.agc_gain, state.lenc);
     return;
   }
   if (command == "INFO") {

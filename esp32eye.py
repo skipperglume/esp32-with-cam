@@ -54,16 +54,46 @@ class ESP32Eye:
     def camera_info(self):
         return self._query("INFO CAMERA")
 
-    def configure(self, *, size=None, quality=None, brightness=None):
+    def configure(self, *, size=None, quality=None, brightness=None,
+                  contrast=None, saturation=None, white_balance=None,
+                  awb_gain=None, wb_mode=None, auto_exposure=None, exposure=None,
+                  auto_gain=None, gain=None, lens_correction=None):
+        """Apply settings in order. Manual exposure and gain disable automation."""
         if size is not None and size not in ("VGA", "QVGA"):
             raise ValueError("size must be VGA or QVGA")
-        for value, low, high in ((quality, 10, 40), (brightness, -2, 2)):
-            if value is not None and (type(value) is not int or not low <= value <= high):
-                raise ValueError(f"Expected an integer from {low} to {high}")
+        if exposure is not None:
+            if auto_exposure:
+                raise ValueError("Manual exposure conflicts with auto_exposure")
+            auto_exposure = False
+        if gain is not None:
+            if auto_gain:
+                raise ValueError("Manual gain conflicts with auto_gain")
+            auto_gain = False
+        commands = [] if size is None else [f"SET SIZE {size}"]
+        for key, value, low, high in (
+            ("QUALITY", quality, 10, 40),
+            ("BRIGHTNESS", brightness, -2, 2),
+            ("CONTRAST", contrast, -2, 2),
+            ("SATURATION", saturation, -2, 2),
+            ("WHITE_BALANCE", white_balance, 0, 1),
+            ("AWB_GAIN", awb_gain, 0, 1),
+            ("WB_MODE", wb_mode, 0, 4),
+            ("AUTO_EXPOSURE", auto_exposure, 0, 1),
+            ("EXPOSURE", exposure, 0, 1200),
+            ("AUTO_GAIN", auto_gain, 0, 1),
+            ("GAIN", gain, 0, 30),
+            ("LENS_CORRECTION", lens_correction, 0, 1),
+        ):
+            if value is None:
+                continue
+            if high == 1 and isinstance(value, bool):
+                value = int(value)
+            if type(value) is not int or not low <= value <= high:
+                raise ValueError(f"{key} requires an integer from {low} to {high}")
+            commands.append(f"SET {key} {value}")
         with self._session():
-            for key, value in (("SIZE", size), ("QUALITY", quality), ("BRIGHTNESS", brightness)):
-                if value is not None:
-                    self._query(f"SET {key} {value}")
+            for command in commands:
+                self._query(command)
             return self.camera_info()
 
     def capture(self, directory="captures"):
