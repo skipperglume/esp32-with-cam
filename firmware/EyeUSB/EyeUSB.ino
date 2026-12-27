@@ -67,19 +67,19 @@ void loop() {
       Serial.printf("ERR camera init 0x%x\n", statusCode);
       return;
     }
-    sensor_t *s = esp_camera_sensor_get();
+    sensor_t *cameraSensor = esp_camera_sensor_get();
     if (command.startsWith("SET ")) {
       int result = -1;
       int value;
       char extra;
       if (command == "SET SIZE VGA" || command == "SET SIZE QVGA") {
-        result = s->set_framesize(s, command.endsWith("QVGA") ? FRAMESIZE_QVGA : FRAMESIZE_VGA);
+        result = cameraSensor->set_framesize(cameraSensor, command.endsWith("QVGA") ? FRAMESIZE_QVGA : FRAMESIZE_VGA);
       } else if (sscanf(command.c_str(), "SET QUALITY %d%c", &value, &extra) == 1
                  && value >= 10 && value <= 40) {
-        result = s->set_quality(s, value);
+        result = cameraSensor->set_quality(cameraSensor, value);
       } else if (sscanf(command.c_str(), "SET BRIGHTNESS %d%c", &value, &extra) == 1
                  && value >= -2 && value <= 2) {
-        result = s->set_brightness(s, value);
+        result = cameraSensor->set_brightness(cameraSensor, value);
       }
       if (result != 0) {
         Serial.println("ERR invalid or unsupported setting");
@@ -88,8 +88,8 @@ void loop() {
     }
     Serial.printf("{\"status\":\"ESP_OK\",\"pid\":\"0x%x\",\"format\":\"JPEG\","
                   "\"size\":\"%s\",\"quality\":%u,\"brightness\":%d}\n",
-                  s->id.PID, s->status.framesize == FRAMESIZE_QVGA ? "QVGA" : "VGA",
-                  s->status.quality, s->status.brightness);
+                  cameraSensor->id.PID, cameraSensor->status.framesize == FRAMESIZE_QVGA ? "QVGA" : "VGA",
+                  cameraSensor->status.quality, cameraSensor->status.brightness);
     return;
   }
   if (command == "INFO") {

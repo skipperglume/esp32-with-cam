@@ -87,3 +87,48 @@ with ESP32Eye("/dev/ttyUSB0") as eye:
 Opening the USB port can reset the board. Keep changes and capture inside the same with block. Standalone calls open and close the port individually. Settings return to VGA, quality 12 and brightness 0 on reset. Use VGA (640 × 480) or QVGA (320 × 240), JPEG quality 10–40 (lower means less compression) and brightness −2 through 2.
 
 INFO SYSTEM, INFO MEMORY and INFO CAMERA return one JSON line each. SET SIZE, SET QUALITY and SET BRIGHTNESS take one space-separated value and return the camera report. Errors start with ERR. The original INFO and SNAP commands remain available.
+
+## How the USB connection works
+
+The laptop sends commands over USB serial at 115200 baud. On the ESP32-EYE, [EyeUSB.ino](firmware/EyeUSB/EyeUSB.ino) initializes the camera once per boot in `setup()`. Each pass through `loop()` checks for a command and handles it if one is available.
+
+```text
+              LAPTOP                               ESP32-EYE
+┌───────────────────────────────────┐    ┌─────────────────────────────┐
+│ diagnostics.ipynb   capture.ipynb │    │         EyeUSB.ino          │
+│         │                 │       │    │             │               │
+│         ▼                 ▼       │    │             ▼               │
+│    esp32eye.py ───► capture.py    │    │          setup()            │
+│         │                 │       │    │             │               │
+│         └────────┬────────┘       │    │             ▼               │
+│                  ▼                │    │          loop() ◄────────┐  │
+│             diagnose.py           │    │             │            │  │
+│                  │                │    │             ▼            │  │
+│                  ▼                │ USB│      Read command        │  │
+│               pySerial ◄──────────┼───►│      Send response       │  │
+│                                   │    │             ↕            │  │
+│                                   │    │      Camera / memory ────┘  │
+└───────────────────────────────────┘    └─────────────────────────────┘
+```
+
+[diagnostics.ipynb](diagnostics.ipynb) uses [esp32eye.py](esp32eye.py) for device queries, settings and capture. [capture.ipynb](capture.ipynb) calls [capture.py](capture.py) directly. Both paths share the JPEG reader and use [diagnose.py](diagnose.py) to open the serial port.
+
+## How a USB snapshot travels to disk
+
+The example below shows a 10,026-byte photo. Each command and header ends with a newline (`\n`). The number in the header tells Python exactly how many binary bytes to read. It varies with the scene and camera settings.
+
+```text
+Python on laptop                         ESP32-EYE
+     │                                       │
+     │──────────── SNAP\n ──────────────────►│
+     │                                       │ Discard queued frame
+     │                                       │ Acquire fresh JPEG in PSRAM
+     │◄─────────── JPEG 10026\n ─────────────│
+     │◄─────────── 10026 binary bytes ───────│
+     │                                       │ Release frame buffer
+     │ Validate JPEG                         │ Wait for next command
+     │ Save to captures/                     │
+     ▼ Return file path                      │
+```
+
+If the camera fails, the firmware sends an `ERR` line instead of a JPEG header. Python checks the received length and decodes the JPEG before saving it, so an incomplete transfer does not create a photo file.
