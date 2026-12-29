@@ -9,7 +9,7 @@ import time
 
 import serial
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 PRESETS = ROOT / "presets/timing"
 # Insertion order matches Config::parse in experiment.h.
 FIELDS = {

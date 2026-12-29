@@ -12,7 +12,7 @@ Run from this folder on the laptop. Python runs on the laptop. The original ESP3
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python diagnose.py
+python -m utils.diagnose
 ```
 
 ## Serial permissions
@@ -21,8 +21,8 @@ On this laptop /dev/ttyUSB0 belongs to dialout. To grant only your account tempo
 
 ```bash
 sudo setfacl -m "u:$USER:rw" /dev/ttyUSB0
-python diagnose.py
-python monitor.py --port /dev/ttyUSB0 --seconds 20
+python -m utils.diagnose
+python -m utils.monitor --port /dev/ttyUSB0 --seconds 20
 ```
 
 Press RST while listening to inspect boot messages. Opening a port may also reset the board. Close other serial monitors before capture or upload. If the firmware already reports EyeUSB ready, skip uploading.
@@ -31,7 +31,7 @@ Press RST while listening to inspect boot messages. Opening a port may also rese
 
 If a notebook reports `TimeoutError: No reply to INFO CAMERA`, a capture times out waiting for a JPEG header, or an upload reports `Device or resource busy`, check whether another program has the serial port open. Two readers can split the incoming bytes, so a monitor may receive part or all of a reply intended for Python.
 
-Run either command in a separate terminal while the problem is happening. Substitute the port shown by `python diagnose.py` if it differs.
+Run either command in a separate terminal while the problem is happening. Substitute the port shown by `python -m utils.diagnose` if it differs.
 
 ```bash
 fuser -v /dev/ttyUSB0
@@ -55,19 +55,19 @@ python3 -m venv .buildenv
 .buildenv/bin/esptool --port /dev/ttyUSB0 flash-id
 .buildenv/bin/pio run
 .buildenv/bin/pio run -t upload --upload-port /dev/ttyUSB0
-.venv/bin/python camera_info.py
+.venv/bin/python -m utils.camera_info
 ```
 
 The INFO response shows the PSRAM capacity visible to Arduino, free PSRAM, camera initialization result and sensor ID. Expect ESP_OK and a nonzero PSRAM size. The WROVER build profile enables PSRAM and the sketch sets the ESP32-EYE camera pins.
 
 ## Alternative Arduino IDE upload
 
-Uploading replaces the running application. Preserve your current firmware first if you need it. For the original ESP32-EYE only, open firmware/EyeUSB/EyeUSB.ino in Arduino IDE with Espressif's esp32 board package 3.x. Select ESP32 Wrover Module with PSRAM enabled and the detected port, then upload. Check for EyeUSB ready using monitor.py. The sketch uses [Espressif's ESP_EYE pin mapping](https://github.com/espressif/arduino-esp32/blob/master/libraries/ESP32/examples/Camera/CameraWebServer/camera_pins.h).
+Uploading replaces the running application. Preserve your current firmware first if you need it. For the original ESP32-EYE only, open firmware/EyeUSB/EyeUSB.ino in Arduino IDE with Espressif's esp32 board package 3.x. Select ESP32 Wrover Module with PSRAM enabled and the detected port, then upload. Check for EyeUSB ready using `python -m utils.monitor`. The sketch uses [Espressif's ESP_EYE pin mapping](https://github.com/espressif/arduino-esp32/blob/master/libraries/ESP32/examples/Camera/CameraWebServer/camera_pins.h).
 
 ## Take photos
 
 ```bash
-python capture.py --port /dev/ttyUSB0
+python -m utils.capture --port /dev/ttyUSB0
 jupyter lab capture.ipynb
 ```
 
@@ -84,7 +84,7 @@ Either interface saves timestamped 640 × 480 JPEGs in captures/. Allow several 
 Open diagnostics.ipynb from the project root. Run All prints device information including the MAC address, samples memory for five seconds and saves one QVGA photo before restoring the original settings. Keep executed copies private if they contain sensitive images or identifiers.
 
 ```python
-from esp32eye import ESP32Eye
+from utils.esp32eye import ESP32Eye
 
 with ESP32Eye("/dev/ttyUSB0") as eye:
     print(eye.system_info())
@@ -121,7 +121,7 @@ The laptop sends commands over USB serial at 115200 baud. On the ESP32-EYE, [Eye
 └───────────────────────────────────┘    └─────────────────────────────┘
 ```
 
-[diagnostics.ipynb](diagnostics.ipynb) uses [esp32eye.py](esp32eye.py) for device queries, settings and capture. [capture.ipynb](capture.ipynb) calls [capture.py](capture.py) directly. Both paths share the JPEG reader and use [diagnose.py](diagnose.py) to open the serial port.
+[diagnostics.ipynb](diagnostics.ipynb) uses [esp32eye.py](utils/esp32eye.py) for device queries, settings and capture. [capture.ipynb](capture.ipynb) calls [capture.py](utils/capture.py) directly. Both paths share the JPEG reader and use [diagnose.py](utils/diagnose.py) to open the serial port.
 
 ## How a USB snapshot travels to disk
 
@@ -149,10 +149,10 @@ Open [color_balance.ipynb](color_balance.ipynb) to compare the latest JPEG with 
 
 ## EyeUSB 2.1 color and exposure controls
 
-Upload the updated firmware before using the new controls. Restart the notebook kernel to reload esp32eye.py.
+Upload the updated firmware before using the new controls. Restart the notebook kernel to reload `utils.esp32eye`.
 
 ```python
-from esp32eye import ESP32Eye
+from utils.esp32eye import ESP32Eye
 from IPython.display import Image, display
 
 with ESP32Eye("/dev/ttyUSB0") as eye:

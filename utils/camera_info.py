@@ -1,7 +1,7 @@
 """Query EyeUSB without taking a photo."""
 import argparse
 import time
-from diagnose import connect
+from utils.diagnose import connect
 
 
 def camera_info(port=None):

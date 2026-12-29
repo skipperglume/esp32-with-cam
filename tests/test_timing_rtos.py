@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch, Mock
 
-import timing_rtos as t
+import utils.timing_rtos as t
 
 
 class TimingTests(unittest.TestCase):

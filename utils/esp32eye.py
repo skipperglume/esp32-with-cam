@@ -3,8 +3,8 @@ import json
 import time
 from contextlib import contextmanager
 
-from capture import request_frame, save_frame
-from diagnose import connect
+from utils.capture import request_frame, save_frame
+from utils.diagnose import connect
 
 
 class ESP32Eye:

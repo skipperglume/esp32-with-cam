@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import Mock, call
-from esp32eye import ESP32Eye
+from utils.esp32eye import ESP32Eye
 
 
 class SettingsTest(unittest.TestCase):

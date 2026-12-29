@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 from PIL import Image
-from capture import capture, request_frame
+from utils.capture import capture, request_frame
 
 
 class CameraTest(unittest.TestCase):
@@ -16,7 +16,7 @@ class CameraTest(unittest.TestCase):
         self.link.read.return_value = self.data
 
     def test_save(self):
-        with tempfile.TemporaryDirectory() as folder, patch("capture.connect") as port, patch("capture.time.sleep"):
+        with tempfile.TemporaryDirectory() as folder, patch("utils.capture.connect") as port, patch("utils.capture.time.sleep"):
             port.return_value.__enter__.return_value = self.link
             path = capture(directory=folder)
             self.assertEqual(path.read_bytes(), self.data)

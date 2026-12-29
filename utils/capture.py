@@ -6,7 +6,7 @@ from pathlib import Path
 import time
 
 from PIL import Image
-from diagnose import connect
+from utils.diagnose import connect
 
 
 def request_frame(link):
@@ -23,7 +23,7 @@ def request_frame(link):
                 raise ValueError("Invalid frame length")
             break
     else:
-        raise TimeoutError("No JPEG header. Check firmware and port with monitor.py.")
+        raise TimeoutError("No JPEG header. Check firmware and port with python -m utils.monitor.")
     link.timeout = 3 + size * 12 / link.baudrate
     data = link.read(size)
     if len(data) != size or not data.endswith(b"\xff\xd9"):

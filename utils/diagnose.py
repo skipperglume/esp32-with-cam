@@ -13,7 +13,7 @@ def connect(port=None):
     if not port:
         candidates = [p.device for p in devices() if (p.vid, p.pid) == (0x10c4, 0xea60)]
         if len(candidates) != 1:
-            raise RuntimeError("Specify a port explicitly. Run python diagnose.py to list devices.")
+            raise RuntimeError("Specify a port explicitly. Run python -m utils.diagnose to list devices.")
         port = candidates[0]
     link = serial.Serial(baudrate=115200, timeout=0.25, write_timeout=2)
     link.dtr = link.rts = False

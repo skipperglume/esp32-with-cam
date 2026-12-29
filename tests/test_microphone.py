@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from microphone import spectrum, spectrogram
+from utils.microphone import spectrum, spectrogram
 
 
 class MicrophoneTest(unittest.TestCase):
@@ -26,7 +26,7 @@ class DiagnosticTest(unittest.TestCase):
     def test_port_and_channel_commands(self):
         import json
         from unittest.mock import Mock, call
-        from microphone import inspect_mic
+        from utils.microphone import inspect_mic
         for port in (0, 1):
             for channel in ("LEFT", "RIGHT", "BOTH"):
                 link = Mock()
@@ -41,7 +41,7 @@ class DiagnosticTest(unittest.TestCase):
 
     def test_error(self):
         from unittest.mock import Mock
-        from microphone import query
+        from utils.microphone import query
         link = Mock()
         link.readline.return_value = b"ERR microphone unavailable\n"
         with self.assertRaisesRegex(IOError, "microphone unavailable"):
@@ -54,10 +54,10 @@ class RateTest(unittest.TestCase):
         import tempfile
         from pathlib import Path
         from unittest.mock import patch
-        from microphone import record, load_wav
+        from utils.microphone import record, load_wav
         for rate in (8000, 16000, 24000, 32000):
-            with tempfile.TemporaryDirectory() as folder, patch("microphone.Path", return_value=Path(folder)), \
-                    patch("microphone.serial.Serial") as serial, patch("microphone.time.sleep"):
+            with tempfile.TemporaryDirectory() as folder, patch("utils.microphone.Path", return_value=Path(folder)), \
+                    patch("utils.microphone.serial.Serial") as serial, patch("utils.microphone.time.sleep"):
                 link = serial.return_value.__enter__.return_value
                 link.baudrate = 921600
                 def info(hz):
@@ -86,10 +86,10 @@ class BitDepthTest(unittest.TestCase):
         import tempfile
         from pathlib import Path
         from unittest.mock import patch, call
-        from microphone import record, read_pcm, load_wav
+        from utils.microphone import record, read_pcm, load_wav
         for bits in (16, 24, 32):
-            with tempfile.TemporaryDirectory() as folder, patch("microphone.Path", return_value=Path(folder)), \
-                    patch("microphone.serial.Serial") as serial, patch("microphone.time.sleep"):
+            with tempfile.TemporaryDirectory() as folder, patch("utils.microphone.Path", return_value=Path(folder)), \
+                    patch("utils.microphone.serial.Serial") as serial, patch("utils.microphone.time.sleep"):
                 port = serial.return_value.__enter__.return_value
                 port.baudrate = 921600
                 def info(n):

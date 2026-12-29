@@ -1,7 +1,7 @@
 """Listen for startup messages without sending commands."""
 import argparse
 import time
-from diagnose import connect
+from utils.diagnose import connect
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

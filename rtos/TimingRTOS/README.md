@@ -69,6 +69,6 @@ For a standalone check close the notebook connection and run
 .buildenv/bin/pio device monitor -d rtos/TimingRTOS --port /dev/ttyUSB0
 ```
 
-Send newline-terminated `INFO` at 921600 baud. Expect `TimingRTOS 1 IDLE`. Send `START` for defaults or `STOP` during a run. BEGIN precedes producer (P), consumer (C) and periodic STAT rows. END closes the run. [timing_rtos.py](../../timing_rtos.py) defines the field order and encodes custom START commands.
+Send newline-terminated `INFO` at 921600 baud. Expect `TimingRTOS 1 IDLE`. Send `START` for defaults or `STOP` during a run. BEGIN precedes producer (P), consumer (C) and periodic STAT rows. END closes the run. [timing_rtos.py](../../utils/timing_rtos.py) defines the field order and encodes custom START commands.
 
 If the board is busy, wait for END or reset it. For missing ports check the data cable and USB serial permissions. For incomplete traces increase the period or reduce background work. Restart the Jupyter kernel after changing Python dependencies. Run ` .venv/bin/python -m unittest discover` from the repository root for offline tests. Hardware timing must be measured on the board.
