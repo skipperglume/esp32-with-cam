@@ -57,7 +57,8 @@ class ESP32Eye:
     def configure(self, *, size=None, quality=None, brightness=None,
                   contrast=None, saturation=None, white_balance=None,
                   awb_gain=None, wb_mode=None, auto_exposure=None, exposure=None,
-                  auto_gain=None, gain=None, lens_correction=None):
+                  auto_gain=None, gain=None, lens_correction=None,
+                  horizontal_flip=None, vertical_flip=None):
         """Apply settings in order. Manual exposure and gain disable automation."""
         if size is not None and size not in ("VGA", "QVGA"):
             raise ValueError("size must be VGA or QVGA")
@@ -82,6 +83,8 @@ class ESP32Eye:
             ("EXPOSURE", exposure, 0, 1200),
             ("AUTO_GAIN", auto_gain, 0, 1),
             ("GAIN", gain, 0, 30),
+            ("HORIZONTAL_FLIP", horizontal_flip, 0, 1),
+            ("VERTICAL_FLIP", vertical_flip, 0, 1),
             ("LENS_CORRECTION", lens_correction, 0, 1),
         ):
             if value is None:

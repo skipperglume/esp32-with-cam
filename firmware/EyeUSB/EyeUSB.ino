@@ -1,9 +1,13 @@
 #include "esp_camera.h"
+#ifndef EYE_BAUD
+#define EYE_BAUD 115200
+#define EYE_NAME "EyeUSB 2.1"
+#endif
 
 esp_err_t statusCode;
 
 void setup() {
-  Serial.begin(115200);
+  Serial.begin(EYE_BAUD);
   pinMode(13, INPUT_PULLUP);
   pinMode(14, INPUT_PULLUP);
   camera_config_t c = {};
@@ -45,7 +49,7 @@ void loop() {
   if (command == "INFO SYSTEM") {
     uint8_t mac[6];
     esp_efuse_mac_get_default(mac);
-    Serial.printf("{\"firmware\":\"EyeUSB 2.1\",\"chip\":\"%s\",\"revision\":%u,"
+    Serial.printf("{\"firmware\":\"" EYE_NAME "\",\"chip\":\"%s\",\"revision\":%u,"
                   "\"cores\":%u,\"cpu_mhz\":%u,\"flash_bytes\":%u,\"flash_hz\":%u,"
                   "\"sdk\":\"%s\",\"sketch_bytes\":%u,\"free_sketch_bytes\":%u,"
                   "\"mac\":\"%02x:%02x:%02x:%02x:%02x:%02x\",\"uptime_ms\":%u}\n",
@@ -90,6 +94,8 @@ void loop() {
           {"EXPOSURE", 0, 1200, cameraSensor->set_aec_value},
           {"AUTO_GAIN", 0, 1, cameraSensor->set_gain_ctrl},
           {"GAIN", 0, 30, cameraSensor->set_agc_gain},
+          {"HORIZONTAL_FLIP", 0, 1, cameraSensor->set_hmirror},
+          {"VERTICAL_FLIP", 0, 1, cameraSensor->set_vflip},
           {"LENS_CORRECTION", 0, 1, cameraSensor->set_lenc},
         };
         char name[24], extra;
@@ -114,11 +120,12 @@ void loop() {
                   "\"size\":\"%s\",\"quality\":%u,\"brightness\":%d,"
                   "\"contrast\":%d,\"saturation\":%d,\"white_balance\":%u,"
                   "\"awb_gain\":%u,\"wb_mode\":%u,\"auto_exposure\":%u,"
-                  "\"exposure\":%u,\"auto_gain\":%u,\"gain\":%u,\"lens_correction\":%u}\n",
+                  "\"exposure\":%u,\"auto_gain\":%u,\"gain\":%u,\"lens_correction\":%u,\"horizontal_flip\":%u,\"vertical_flip\":%u}\n",
                   cameraSensor->id.PID, state.framesize == FRAMESIZE_QVGA ? "QVGA" : "VGA",
                   state.quality, state.brightness, state.contrast, state.saturation,
                   state.awb, state.awb_gain, state.wb_mode, state.aec,
-                  state.aec_value, state.agc, state.agc_gain, state.lenc);
+                  state.aec_value, state.agc, state.agc_gain, state.lenc,
+                  state.hmirror, state.vflip);
     return;
   }
   if (command == "INFO") {
