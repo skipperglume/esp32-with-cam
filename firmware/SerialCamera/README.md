@@ -11,7 +11,7 @@ From the repository root, build and upload with PlatformIO.
 
 Open the notebook from the project root and run all cells. Select the USB port, then click **Start preview**. Choose QVGA (320 × 240) for speed or VGA (640 × 480) for detail. Lower JPEG quality numbers preserve more detail and usually increase transfer time. **Save JPEG** writes the displayed frame to `captures/`. Stop finishes the pending request and closes the port.
 
-The sketch includes [EyeUSB](../EyeUSB/EyeUSB.ino) from the neighboring folder. Keep both folders together. It changes the firmware identifier to `SerialCamera 1` and the baud rate to 921600. The notebook verifies the identifier with `INFO SYSTEM`, applies camera settings and repeatedly sends `SNAP`. Each reply contains a JPEG byte count followed by that many binary bytes. At 8N1 the serial link carries at most 92,160 bytes/s before command and capture overhead. FPS varies with scene detail.
+The sketch includes [EyeUSB](../EyeUSB/EyeUSB.ino) from the neighboring folder. Keep both folders and the shared camera header in `firmware/shared/` together. It changes the firmware identifier to `SerialCamera 1` and the baud rate to 921600. The notebook verifies the identifier with `INFO SYSTEM`, applies camera settings and repeatedly sends `SNAP`. Each reply contains a JPEG byte count followed by that many binary bytes. At 8N1 the serial link carries at most 92,160 bytes/s before command and capture overhead. FPS varies with scene detail.
 
 This preview runs in Jupyter. It does not register a Linux webcam device.
 

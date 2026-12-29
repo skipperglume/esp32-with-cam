@@ -1,5 +1,7 @@
 # ESP32-EYE over USB
 
+For wireless preview and local object detection or pose, see [WiFiCamera setup](firmware/WiFiCamera/README.md) and [wifi_camera_yolo.ipynb](wifi_camera_yolo.ipynb).
+
 For live USB camera preview and snapshots, see [SerialCamera](firmware/SerialCamera/README.md) and [serial_camera.ipynb](serial_camera.ipynb).
 
 For calls on Linux, see [VirtualMic](firmware/VirtualMic/README.md) for the standalone streaming firmware and use [virtual_microphone.ipynb](virtual_microphone.ipynb) to control the PipeWire bridge.
