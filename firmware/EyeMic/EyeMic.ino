@@ -8,23 +8,31 @@
 #define MIC_BAUD 921600
 #endif
 
-constexpr i2s_port_t MIC_PORT = I2S_NUM_1;
-constexpr int RATE = 16000;
-constexpr int BLOCK = 320;  // 20 ms
+static i2s_port_t micPort = I2S_NUM_1;
+constexpr int MAX_FRAMES = 32000 / 50;
+static int SAMPLE_RATE = 16000;
+static int blockFrames = SAMPLE_RATE / 50;  // 20 ms per serial packet
+static int DMA_BLOCK = blockFrames;
 constexpr int BCLK_PIN = 26, WS_PIN = 32, DATA_PIN = 33;
-static int32_t raw[BLOCK];
-static int16_t pcm[BLOCK];
+static int32_t raw[2 * MAX_FRAMES];
+static int16_t pcm[MAX_FRAMES];
 static esp_err_t micStatus;
+enum Channel { LEFT_SLOT, RIGHT_SLOT, BOTH_SLOTS };
+static Channel selected = LEFT_SLOT;
+static const char *names[] = {"LEFT", "RIGHT", "BOTH"};
 
 static esp_err_t beginMic() {
   i2s_config_t cfg = {};
   cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);
-  cfg.sample_rate = RATE;
+  cfg.sample_rate = SAMPLE_RATE;
   cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT;
-  cfg.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;
+  cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
   cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
   cfg.dma_buf_count = 8;
-  cfg.dma_buf_len = BLOCK;
+  // Two 32-bit slots per frame. Split large packets across two DMA buffers.
+  blockFrames = SAMPLE_RATE / 50;
+  DMA_BLOCK = blockFrames * 8 > 4092 ? blockFrames / 2 : blockFrames;
+  cfg.dma_buf_len = DMA_BLOCK;
 
   i2s_pin_config_t pins = {};
   pins.mck_io_num = I2S_PIN_NO_CHANGE;
@@ -32,67 +40,129 @@ static esp_err_t beginMic() {
   pins.ws_io_num = WS_PIN;
   pins.data_out_num = I2S_PIN_NO_CHANGE;
   pins.data_in_num = DATA_PIN;
-  esp_err_t err = i2s_driver_install(MIC_PORT, &cfg, 0, nullptr);
+  esp_err_t err = i2s_driver_install(micPort, &cfg, 0, nullptr);
   if (err != ESP_OK) return err;
-  err = i2s_set_pin(MIC_PORT, &pins);
-  if (err != ESP_OK) i2s_driver_uninstall(MIC_PORT);
+  err = i2s_set_pin(micPort, &pins);
+  if (err != ESP_OK) i2s_driver_uninstall(micPort);
   return err;
 }
 
 static bool readBlock() {
   size_t count = 0;
-  if (i2s_read(MIC_PORT, raw, sizeof(raw), &count, pdMS_TO_TICKS(250)) != ESP_OK ||
-      count != sizeof(raw)) return false;
-  // Take the most significant 16 bits of each signed left-channel sample.
-  for (int i = 0; i < BLOCK; ++i) pcm[i] = raw[i] >> 16;
+  if (i2s_read(micPort, raw, blockFrames * 2 * sizeof(raw[0]), &count, pdMS_TO_TICKS(250)) != ESP_OK ||
+      count != blockFrames * 2 * sizeof(raw[0])) return false;
   return true;
 }
 
-static void measure(int seconds) {
-  // Drain any pre-command DMA data before measuring or recording.
-  for (int i = 0; i < 10; ++i) {
+static void info() {
+  Serial.printf("{\"firmware\":\"EyeMic\",\"baud\":%d,\"rate\":%d,"
+                "\"format\":\"S16LE\",\"channels\":1,\"status\":\"%s\","
+                "\"dma_frames\":%d,\"block_frames\":%d,\"port\":%d,\"channel\":\"%s\"}\n",
+                MIC_BAUD, SAMPLE_RATE, esp_err_to_name(micStatus), DMA_BLOCK, blockFrames, micPort, names[selected]);
+}
+
+// Keep both 32-bit slots in DMA. Select the mono output in software.
+static void measure(int seconds, bool stats, bool dump) {
+  if (seconds && selected == BOTH_SLOTS) {
+    Serial.println("ERR select LEFT or RIGHT for mono recording");
+    return;
+  }
+  const int blocks = seconds ? seconds * (SAMPLE_RATE / blockFrames) : (dump ? 1 : 10);
+  struct Metrics {
+    int low = INT16_MAX, high = INT16_MIN, peak = 0, nonzero = 0, rawNonzero = 0;
+    double squares = 0;
+  } metrics[2];
+  const int first = selected == RIGHT_SLOT ? 1 : 0;
+  const int last = selected == LEFT_SLOT ? 0 : 1;
+  for (int i = -10; i < blocks; ++i) {
     if (!readBlock()) {
       Serial.println("ERR microphone read");
       return;
     }
-  }
-  const int blocks = seconds ? seconds * (RATE / BLOCK) : 10;
-  double squares = 0;
-  int peak = 0;
-  for (int i = 0; i < blocks; ++i) {
-    if (!readBlock()) {
-      Serial.println("ERR microphone read");
-      return;
+    if (i < 0 || dump) continue;  // Drain stale DMA blocks before sampling.
+    for (int ch = first; ch <= last; ++ch) {
+      auto &m = metrics[ch];
+      for (int j = 0; j < blockFrames; ++j) {
+        const int32_t word = raw[2*j + ch];
+        const int sample = word >> 16;
+        if (seconds) {
+          pcm[j] = sample;
+          continue;
+        }
+        m.low = min(m.low, sample);
+        m.high = max(m.high, sample);
+        m.peak = max(m.peak, abs(sample));
+        m.squares += (double)sample * sample;
+        m.nonzero += sample != 0;
+        m.rawNonzero += word != 0;
+      }
     }
     if (seconds) {
-      // Frame each block so errors are always between complete PCM payloads.
-      Serial.printf("PCM %d %u\n", i, (unsigned)sizeof(pcm));
-      Serial.write((const uint8_t *)pcm, sizeof(pcm));
-    } else {
-      for (int16_t sample : pcm) {
-        const int magnitude = abs((int)sample);
-        if (magnitude > peak) peak = magnitude;
-        squares += (double)sample * sample;
-      }
+      Serial.printf("PCM %d %u\n", i, (unsigned)(blockFrames * sizeof(pcm[0])));
+      Serial.write((const uint8_t *)pcm, (blockFrames * sizeof(pcm[0])));
     }
   }
   if (seconds) {
     Serial.printf("END %d\n", blocks);
-  } else {
-    const double rms = sqrt(squares / (blocks * BLOCK));
-    Serial.printf("{\"rms\":%.2f,\"peak\":%d}\n", rms, peak);
+    return;
   }
+  if (selected == BOTH_SLOTS) Serial.print("{");
+  for (int ch = first; ch <= last; ++ch) {
+    if (selected == BOTH_SLOTS) Serial.printf("%s\"%s\":", ch ? "," : "", names[ch]);
+    if (dump) {
+      Serial.print("{\"raw\":[");
+      for (int j = 0; j < 32; ++j)
+        Serial.printf("%s%ld", j ? "," : "", (long)raw[2*j + ch]);
+      Serial.print("]}");
+    } else {
+      const auto &m = metrics[ch];
+      Serial.printf("{\"rms\":%.2f,\"peak\":%d", sqrt(m.squares / (blocks * blockFrames)), m.peak);
+      if (stats) Serial.printf(",\"min\":%d,\"max\":%d,\"nonzero\":%d,\"raw_nonzero\":%d,\"samples\":%d",
+                               m.low, m.high, m.nonzero, m.rawNonzero, blocks * blockFrames);
+      Serial.print("}");
+    }
+  }
+  if (selected == BOTH_SLOTS) Serial.print("}");
+  Serial.print("\n");
 }
 
 static void command(const String &line) {
   if (line == "INFO MIC") {
-    Serial.printf("{\"firmware\":\"EyeMic\",\"baud\":%d,\"rate\":%d,"
-                  "\"format\":\"S16LE\",\"channels\":1,\"status\":\"%s\"}\n",
-                  MIC_BAUD, RATE, esp_err_to_name(micStatus));
+    info();
+  } else if (line.startsWith("MIC RATE ") || line == "MIC PORT 0" || line == "MIC PORT 1") {
+    int rate = SAMPLE_RATE;
+    i2s_port_t next = micPort;
+    if (line.startsWith("MIC RATE ")) {
+      String value = line.substring(9);
+      rate = value.toInt();
+      if (value != String(rate) || (rate != 8000 && rate != 16000 && rate != 24000 && rate != 32000)) {
+        Serial.println("ERR rate must be 8000, 16000, 24000 or 32000");
+        return;
+      }
+      if (rate * 2 + 50 * 20 > MIC_BAUD / 10) {
+        Serial.println("ERR use 921600 baud firmware for this rate");
+        return;
+      }
+    } else {
+      next = line.endsWith("0") ? I2S_NUM_0 : I2S_NUM_1;
+    }
+    if (rate != SAMPLE_RATE || next != micPort || micStatus != ESP_OK) {
+      if (micStatus == ESP_OK && i2s_driver_uninstall(micPort) != ESP_OK) {
+        Serial.println("ERR cannot release microphone");
+        return;
+      }
+      micPort = next;
+      SAMPLE_RATE = rate;
+      micStatus = beginMic();
+    }
+    info();
   } else if (micStatus != ESP_OK) {
     Serial.println("ERR microphone unavailable");
-  } else if (line == "MIC LEVEL") {
-    measure(0);
+  } else if (line == "MIC CHANNEL LEFT" || line == "MIC CHANNEL RIGHT" || line == "MIC CHANNEL BOTH") {
+    selected = line.endsWith("LEFT") ? LEFT_SLOT : line.endsWith("RIGHT") ? RIGHT_SLOT : BOTH_SLOTS;
+    info();
+  } else if (line == "MIC LEVEL" || line == "MIC RAW" || line == "MIC STATS") {
+    measure(0, line == "MIC STATS", line == "MIC RAW");
   } else if (line.startsWith("MIC RECORD ")) {
     String value = line.substring(11);
     long seconds = value.toInt();
@@ -100,9 +170,9 @@ static void command(const String &line) {
       Serial.println("ERR duration must be 1..30 seconds");
       return;
     }
-    measure((int)seconds);
+    measure((int)seconds, false, false);
   } else {
-    Serial.println("ERR use INFO MIC, MIC LEVEL or MIC RECORD 1..30");
+    Serial.println("ERR unknown microphone command");
   }
 }
 

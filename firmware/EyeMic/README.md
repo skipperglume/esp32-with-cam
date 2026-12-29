@@ -1,6 +1,38 @@
 # EyeMic · original ESP32-EYE
 
-Standalone microphone firmware. No camera initialization, Wi-Fi or external wiring. The onboard I²S microphone uses I²S1 with BCLK GPIO26, WS GPIO32 and data GPIO33. The sketch takes the upper 16 bits of left-channel 32-bit slots and sends mono signed little-endian PCM at 16 kHz. Only a recording command transmits audio.
+Standalone microphone firmware. No camera initialization, Wi-Fi or external wiring. The onboard I²S microphone uses I²S1 with BCLK GPIO26, WS GPIO32 and data GPIO33. The sketch reads both 32-bit slots and takes the upper 16 bits of the selected slot (default LEFT) and sends mono signed little-endian PCM at 16 kHz by default. Only a recording command transmits audio.
+
+## Microphone firmware parameters
+
+| Firmware parameter | Physical meaning |
+| --- | --- |
+| `SAMPLE_RATE = 16000` | Sampling frequency of 16,000 Hz per channel |
+| `DMA_BLOCK (default 320)` | Frames per DMA buffer |
+| `I2S_BITS_PER_SAMPLE_32BIT` | Width of each I²S time slot (32 bits) |
+| `I2S_CHANNEL_FMT_RIGHT_LEFT` | Acquisition of both I²S time slots in each frame |
+| `word >> 16` | Retains the upper 16 bits of the selected sample for mono PCM |
+| `MIC_BAUD = 921600` | Default serial communication speed with the laptop, in baud |
+| `dma_buf_count = 8` | Number of DMA buffers |
+| `dma_buf_len = DMA_BLOCK` | Length of each DMA buffer in I²S frames |
+
+At the default rate, each frame carries two 32-bit slots, so the bit clock runs at 16,000 × 2 × 32 = 1.024 MHz. The firmware selects one slot for mono recording. Keeping its upper 16 bits leaves the sampling frequency at 16 kHz.
+
+## Change sampling rate
+
+After flashing once, choose **Rate (Hz)** in the notebook or send `MIC RATE 32000` over serial. Reset restores 16000 Hz. INFO MIC reports rate, dma_frames and block_frames. The Python recorder applies the requested rate each time it opens the port and writes it into the WAV header.
+
+| Rate (Hz) | DMA frames | Frames per 20 ms packet | PCM bytes per packet | Baud |
+|---:|---:|---:|---:|---|
+| 8000 | 160 | 160 | 320 | either |
+| 16000 | 320 | 320 | 640 | either |
+| 24000 | 480 | 480 | 960 | 921600 |
+| 32000 | 320 | 640 | 1280 | 921600 |
+
+Each stereo DMA frame occupies eight bytes. At 32 kHz, the firmware combines two 10 ms buffers to keep each below 4092 bytes. The serial stream remains 16-bit mono at 50 packets per second. Check MIC STATS while speaking to verify microphone response at each rate.
+
+```bash
+.venv/bin/python firmware/EyeMic/record.py --sample-rate 32000 --output mic32.wav
+```
 
 ## Build and flash
 
@@ -32,6 +64,39 @@ Add `--baud 460800` for mic460. Play the file locally and check for audible spee
 
 ## Wire format
 
-Commands end in LF. Send only one at a time. `MIC RECORD N` accepts integer seconds from 1 through 30. After draining stale buffers, the device sends 50 blocks per second. Each starts with `PCM index 640\n` (index starts at zero), then exactly 640 binary bytes. Read by length because samples can contain newlines. The final line is `END block_count\n`. Errors start with `ERR`. The 32,000 bytes/s audio payload plus framing fits both configured rates. Block counts detect framing problems but cannot guarantee uninterrupted acquisition.
+Commands end in LF. Send only one at a time. `MIC RECORD N` accepts integer seconds from 1 through 30. After draining stale buffers, the device sends 50 blocks per second. Each starts with `PCM index byte_count\n` (index starts at zero), then exactly byte_count binary bytes (640 at 16 kHz). Read by length because samples can contain newlines. The final line is `END block_count\n`. Errors start with `ERR`. The default 32,000 bytes/s audio payload plus framing fits both configured rates. Block counts detect framing problems but cannot guarantee uninterrupted acquisition.
 
 To restore camera firmware, run `.buildenv/bin/pio run -e eye -t upload --upload-port /dev/ttyUSB0` from the repository root and reconnect at 115200 baud.
+
+## Explore recordings in Jupyter
+
+From the repository root, install the dependencies and open [microphone.ipynb](../../microphone.ipynb).
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/jupyter lab microphone.ipynb
+```
+
+Run All with the default demo to hear two test tones and inspect the waveform, FFT and spectrogram. Set `source = "file"` and edit `wav_path` to open an existing mono 16-bit PCM WAV. For a live capture, flash EyeMic, close the serial monitor, then set `source = "record"` and choose 1–30 seconds. Each run saves a new WAV under recordings/. Use 460800 baud for mic460.
+
+For button-based recording, leave the initial source on demo and run the notebook. In **Record and play an ESP32 clip**, select the port, baud and duration, then click **Record clip**. Replay from the inline player and rerun sections 2–4 to update the plots.
+
+## Diagnose silent audio
+
+Flash the new sketch and restart the microphone notebook kernel. **Compare ports** samples both slots on each I²S port while **Inspect** uses your selection. All commands below return one JSON line. Send one command at a time.
+
+| Command | Response |
+|---|---|
+| `INFO MIC` | Driver status, active port and channel, mono WAV format |
+| `MIC PORT 0`, `MIC PORT 1` | Reconfigure the peripheral on the same pins and report status |
+| `MIC CHANNEL LEFT`, `MIC CHANNEL RIGHT` | Select one slot for diagnostics and recording |
+| `MIC CHANNEL BOTH` | Return independent LEFT and RIGHT results for each diagnostic |
+| `MIC RAW` | 32 signed, unshifted DMA words per selected slot |
+| `MIC LEVEL` | RMS and peak of 16-bit PCM over 200 ms |
+| `MIC STATS` | PCM min, max, RMS, peak, nonzero count and raw nonzero count over 200 ms per slot |
+
+LEVEL, STATS and RAW use separate acquisition windows. BOTH reads the two slots simultaneously within each window. If raw_nonzero is positive while nonzero is zero, the upper 16 bits contain no signal. Check for changes while speaking. Slot labels assume left-first DMA ordering. Reset restores port 1 and LEFT. BOTH is for diagnostics only. Select a single channel to record. For example, to test the right slot on port 0 from the repository root:
+
+```bash
+.venv/bin/python firmware/EyeMic/record.py --i2s-port 0 --channel RIGHT --output right0.wav
+```

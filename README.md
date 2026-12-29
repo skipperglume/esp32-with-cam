@@ -166,3 +166,7 @@ with ESP32Eye("/dev/ttyUSB0") as eye:
 | gain | 0–30 in sensor units |
 
 Python disables the corresponding automatic control before setting manual exposure or gain. For direct serial use, send `SET AUTO_EXPOSURE 0` before `SET EXPOSURE 300`, for example. All setting names use uppercase on the wire and switches use 0 or 1. INFO CAMERA reports driver settings, which may differ from instantaneous values chosen by automatic controls.
+
+## Microphone analysis
+
+Open [microphone.ipynb](microphone.ipynb) for audio playback, waveform, FFT and spectrogram plots. The demo and WAV file modes run offline. USB recording requires [EyeMic firmware](firmware/EyeMic/README.md), which replaces the camera application when flashed.
