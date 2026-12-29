@@ -73,7 +73,11 @@ jupyter lab capture.ipynb
 
 Either interface saves timestamped 640 × 480 JPEGs in captures/. Allow several seconds per image. The sketch accepts SNAP followed by a newline at 115200 baud and returns a JPEG length line followed by binary data. Other firmware may use a different protocol. No Wi-Fi is required.
 
-Run python -m unittest for simulated camera tests.
+### TESTS: Run the offline camera, microphone and RTOS tests in [tests/](tests/) from the project root.
+
+```bash
+.venv/bin/python -m unittest discover
+```
 
 ## EyeUSB 2 diagnostics
 

@@ -28,10 +28,31 @@ After flashing once, choose **Rate (Hz)** in the notebook or send `MIC RATE 3200
 | 24000 | 480 | 480 | 960 | 921600 |
 | 32000 | 320 | 640 | 1280 | 921600 |
 
-Each stereo DMA frame occupies eight bytes. At 32 kHz, the firmware combines two 10 ms buffers to keep each below 4092 bytes. The serial stream remains 16-bit mono at 50 packets per second. Check MIC STATS while speaking to verify microphone response at each rate.
+Each stereo DMA frame occupies eight bytes. At 32 kHz, the firmware combines two 10 ms buffers to keep each below 4092 bytes. This table assumes 16-bit mono at 50 packets per second. Check MIC STATS while speaking to verify microphone response at each rate.
 
 ```bash
 .venv/bin/python firmware/EyeMic/record.py --sample-rate 32000 --output mic32.wav
+```
+
+## Record at different bit depths
+
+[Open the quantization notebook](../../microphone_quantization.ipynb) for bit activity, aligned waveforms and quantization error. Use the demo offline or flash this sketch and set source to "record". The best comparison uses a single 32-bit capture and derives all reduced depths from it.
+
+| Command | Signed little-endian mono payload | Bytes per packet at 16 kHz |
+|---|---|---:|
+| `MIC BITS 16` | Upper 16 bits, default on reset | 640 |
+| `MIC BITS 24` | Upper 24 bits packed in three bytes | 960 |
+| `MIC BITS 32` | All four bytes of the selected slot | 1280 |
+
+Send `MIC BITS 32` followed by `MIC RECORD 5` on the same connection. INFO MIC reports S16LE, S24LE or S32LE. MIC RAW keeps its short JSON preview. LEVEL and STATS keep their 16-bit scale. Output depth leaves I²S timing unchanged. To change both parameters manually, reduce the rate or depth first to stay within the serial limit.
+
+| Baud | 16-bit rates (kHz) | 24-bit rates (kHz) | 32-bit rates (kHz) |
+|---|---|---|---|
+| 921600 | 8, 16, 24, 32 | 8, 16, 24 | 8, 16 |
+| 460800 | 8, 16 | 8 | 8 |
+
+```bash
+.venv/bin/python firmware/EyeMic/record.py --bits 32 --sample-rate 16000 --seconds 5 --output words.wav
 ```
 
 ## Build and flash
@@ -64,7 +85,7 @@ Add `--baud 460800` for mic460. Play the file locally and check for audible spee
 
 ## Wire format
 
-Commands end in LF. Send only one at a time. `MIC RECORD N` accepts integer seconds from 1 through 30. After draining stale buffers, the device sends 50 blocks per second. Each starts with `PCM index byte_count\n` (index starts at zero), then exactly byte_count binary bytes (640 at 16 kHz). Read by length because samples can contain newlines. The final line is `END block_count\n`. Errors start with `ERR`. The default 32,000 bytes/s audio payload plus framing fits both configured rates. Block counts detect framing problems but cannot guarantee uninterrupted acquisition.
+Commands end in LF. Send only one at a time. `MIC RECORD N` accepts integer seconds from 1 through 30. After draining stale buffers, the device sends 50 blocks per second. Each starts with `PCM index byte_count\n` (index starts at zero), then exactly byte_count binary bytes (640 at 16 kHz and 16 bits). Read by length because samples can contain newlines. The final line is `END block_count\n`. Errors start with `ERR`. The default 32,000 bytes/s audio payload plus framing fits both configured rates. Block counts detect framing problems but cannot guarantee uninterrupted acquisition.
 
 To restore camera firmware, run `.buildenv/bin/pio run -e eye -t upload --upload-port /dev/ttyUSB0` from the repository root and reconnect at 115200 baud.
 
@@ -77,7 +98,7 @@ From the repository root, install the dependencies and open [microphone.ipynb](.
 .venv/bin/jupyter lab microphone.ipynb
 ```
 
-Run All with the default demo to hear two test tones and inspect the waveform, FFT and spectrogram. Set `source = "file"` and edit `wav_path` to open an existing mono 16-bit PCM WAV. For a live capture, flash EyeMic, close the serial monitor, then set `source = "record"` and choose 1–30 seconds. Each run saves a new WAV under recordings/. Use 460800 baud for mic460.
+Run All with the default demo to hear two test tones and inspect the waveform, FFT and spectrogram. Set `source = "file"` and edit `wav_path` to open an existing mono 16-, 24- or 32-bit integer PCM WAV. For a live capture, flash EyeMic, close the serial monitor, then set `source = "record"` and choose 1–30 seconds. Each run saves a new WAV under recordings/. Use 460800 baud for mic460.
 
 For button-based recording, leave the initial source on demo and run the notebook. In **Record and play an ESP32 clip**, select the port, baud and duration, then click **Record clip**. Replay from the inline player and rerun sections 2–4 to update the plots.
 

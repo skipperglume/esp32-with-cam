@@ -15,7 +15,13 @@ static int blockFrames = SAMPLE_RATE / 50;  // 20 ms per serial packet
 static int DMA_BLOCK = blockFrames;
 constexpr int BCLK_PIN = 26, WS_PIN = 32, DATA_PIN = 33;
 static int32_t raw[2 * MAX_FRAMES];
-static int16_t pcm[MAX_FRAMES];
+static uint8_t pcm[4 * MAX_FRAMES];
+static int outputBits = 16;
+
+static bool fitsSerial(int rate, int bits) {
+  // 50 packets/s, reserve 20 header bytes each. UART 8N1 uses ten bits/byte.
+  return rate * (bits / 8) + 50 * 20 <= MIC_BAUD / 10;
+}
 static esp_err_t micStatus;
 enum Channel { LEFT_SLOT, RIGHT_SLOT, BOTH_SLOTS };
 static Channel selected = LEFT_SLOT;
@@ -56,9 +62,9 @@ static bool readBlock() {
 
 static void info() {
   Serial.printf("{\"firmware\":\"EyeMic\",\"baud\":%d,\"rate\":%d,"
-                "\"format\":\"S16LE\",\"channels\":1,\"status\":\"%s\","
+                "\"format\":\"S%dLE\",\"channels\":1,\"status\":\"%s\","
                 "\"dma_frames\":%d,\"block_frames\":%d,\"port\":%d,\"channel\":\"%s\"}\n",
-                MIC_BAUD, SAMPLE_RATE, esp_err_to_name(micStatus), DMA_BLOCK, blockFrames, micPort, names[selected]);
+                MIC_BAUD, SAMPLE_RATE, outputBits, esp_err_to_name(micStatus), DMA_BLOCK, blockFrames, micPort, names[selected]);
 }
 
 // Keep both 32-bit slots in DMA. Select the mono output in software.
@@ -67,6 +73,7 @@ static void measure(int seconds, bool stats, bool dump) {
     Serial.println("ERR select LEFT or RIGHT for mono recording");
     return;
   }
+  const int width = outputBits / 8;
   const int blocks = seconds ? seconds * (SAMPLE_RATE / blockFrames) : (dump ? 1 : 10);
   struct Metrics {
     int low = INT16_MAX, high = INT16_MIN, peak = 0, nonzero = 0, rawNonzero = 0;
@@ -86,7 +93,10 @@ static void measure(int seconds, bool stats, bool dump) {
         const int32_t word = raw[2*j + ch];
         const int sample = word >> 16;
         if (seconds) {
-          pcm[j] = sample;
+          // Drop low bits, then pack the retained bytes little-endian.
+          uint32_t bits = static_cast<uint32_t>(word) >> (32 - outputBits);
+          for (int k = 0; k < width; ++k)
+            pcm[j * width + k] = static_cast<uint8_t>(bits >> (8 * k));
           continue;
         }
         m.low = min(m.low, sample);
@@ -98,8 +108,8 @@ static void measure(int seconds, bool stats, bool dump) {
       }
     }
     if (seconds) {
-      Serial.printf("PCM %d %u\n", i, (unsigned)(blockFrames * sizeof(pcm[0])));
-      Serial.write((const uint8_t *)pcm, (blockFrames * sizeof(pcm[0])));
+      Serial.printf("PCM %d %u\n", i, (unsigned)(blockFrames * width));
+      Serial.write(pcm, blockFrames * width);
     }
   }
   if (seconds) {
@@ -129,6 +139,19 @@ static void measure(int seconds, bool stats, bool dump) {
 static void command(const String &line) {
   if (line == "INFO MIC") {
     info();
+  } else if (line.startsWith("MIC BITS ")) {
+    String value = line.substring(9);
+    int bits = value.toInt();
+    if (value != String(bits) || (bits != 16 && bits != 24 && bits != 32)) {
+      Serial.println("ERR bits must be 16, 24 or 32");
+      return;
+    }
+    if (!fitsSerial(SAMPLE_RATE, bits)) {
+      Serial.println("ERR reduce sample rate before increasing bit depth");
+      return;
+    }
+    outputBits = bits;
+    info();
   } else if (line.startsWith("MIC RATE ") || line == "MIC PORT 0" || line == "MIC PORT 1") {
     int rate = SAMPLE_RATE;
     i2s_port_t next = micPort;
@@ -139,8 +162,8 @@ static void command(const String &line) {
         Serial.println("ERR rate must be 8000, 16000, 24000 or 32000");
         return;
       }
-      if (rate * 2 + 50 * 20 > MIC_BAUD / 10) {
-        Serial.println("ERR use 921600 baud firmware for this rate");
+      if (!fitsSerial(rate, outputBits)) {
+        Serial.println("ERR rate and bit depth exceed serial bandwidth");
         return;
       }
     } else {

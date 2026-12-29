@@ -78,3 +78,42 @@ class RateTest(unittest.TestCase):
         from unittest.mock import Mock
         with self.assertRaises(ValueError):
             configure_rate(Mock(baudrate=460800), 32000)
+
+
+class BitDepthTest(unittest.TestCase):
+    def test_signed_packets_and_wav(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch, call
+        from microphone import record, read_pcm, load_wav
+        for bits in (16, 24, 32):
+            with tempfile.TemporaryDirectory() as folder, patch("microphone.Path", return_value=Path(folder)), \
+                    patch("microphone.serial.Serial") as serial, patch("microphone.time.sleep"):
+                port = serial.return_value.__enter__.return_value
+                port.baudrate = 921600
+                def info(n):
+                    return json.dumps(dict(firmware="EyeMic", rate=16000, baud=921600,
+                                           channels=1, format=f"S{n}LE")).encode()
+                limit = 1 << (bits - 1)
+                values = [-limit, -1, 0, limit-1] * 80
+                packet = b"".join(v.to_bytes(bits//8, "little", signed=True) for v in values)
+                port.read.return_value = packet
+                port.readline.side_effect = ([info(16)] + ([info(bits)] if bits != 16 else [])
+                    + [f"PCM {i} {len(packet)}".encode() for i in range(50)] + [b"END 50"])
+                path = record(1, bits=bits)
+                if bits != 16:
+                    port.write.assert_has_calls([call(f"MIC BITS {bits}\n".encode()), call(b"MIC RECORD 1\n")])
+                rate, depth, words = read_pcm(path)
+                self.assertEqual((rate, depth), (16000, bits))
+                np.testing.assert_array_equal(words, values*50)
+                np.testing.assert_array_equal(load_wav(path)[1], words.astype(float)/limit)
+
+    def test_reject_excess_bandwidth(self):
+        from firmware.EyeMic.record import configure_rate
+        from unittest.mock import Mock
+        for baud, rate, bits in [(460800, 16000, 24), (921600, 24000, 32), (921600, 32000, 24)]:
+            link = Mock(baudrate=baud)
+            with self.assertRaises(ValueError):
+                configure_rate(link, rate, bits)
+            link.write.assert_not_called()
