@@ -1,5 +1,9 @@
 # ESP32-EYE over USB
 
+For calls on Linux, see [VirtualMic](firmware/VirtualMic/README.md) for the standalone streaming firmware and use [virtual_microphone.ipynb](virtual_microphone.ipynb) to control the PipeWire bridge.
+
+See [EyeUSB](firmware/EyeUSB/README.md) for camera firmware, build instructions and the USB command reference.
+
 Try [TimingRTOS](rtos/TimingRTOS/README.md) to compare five clocks, queue policies and task priorities in a [Jupyter dashboard](timing_rtos.ipynb).
 
 Try [PiRTOS](rtos/PiRTOS/README.md) for a standalone FreeRTOS lesson on scheduling and dual-core computation.
@@ -25,7 +29,7 @@ python -m utils.diagnose
 python -m utils.monitor --port /dev/ttyUSB0 --seconds 20
 ```
 
-Press RST while listening to inspect boot messages. Opening a port may also reset the board. Close other serial monitors before capture or upload. If the firmware already reports EyeUSB ready, skip uploading.
+Press RST while listening to inspect boot messages. Opening a port may also reset the board. Close other serial monitors before capture or upload. If the firmware already reports ESP32-EYE is ready, skip uploading.
 
 ## Troubleshoot serial timeouts and busy ports on Linux
 
@@ -53,8 +57,8 @@ For the original ESP32-EYE, run these commands from the project directory. The u
 python3 -m venv .buildenv
 .buildenv/bin/pip install platformio esptool
 .buildenv/bin/esptool --port /dev/ttyUSB0 flash-id
-.buildenv/bin/pio run
-.buildenv/bin/pio run -t upload --upload-port /dev/ttyUSB0
+.buildenv/bin/pio run -d firmware/EyeUSB
+.buildenv/bin/pio run -d firmware/EyeUSB -t upload --upload-port /dev/ttyUSB0
 .venv/bin/python -m utils.camera_info
 ```
 
@@ -62,7 +66,7 @@ The INFO response shows the PSRAM capacity visible to Arduino, free PSRAM, camer
 
 ## Alternative Arduino IDE upload
 
-Uploading replaces the running application. Preserve your current firmware first if you need it. For the original ESP32-EYE only, open firmware/EyeUSB/EyeUSB.ino in Arduino IDE with Espressif's esp32 board package 3.x. Select ESP32 Wrover Module with PSRAM enabled and the detected port, then upload. Check for EyeUSB ready using `python -m utils.monitor`. The sketch uses [Espressif's ESP_EYE pin mapping](https://github.com/espressif/arduino-esp32/blob/master/libraries/ESP32/examples/Camera/CameraWebServer/camera_pins.h).
+Uploading replaces the running application. Preserve your current firmware first if you need it. For the original ESP32-EYE only, open firmware/EyeUSB/EyeUSB.ino in Arduino IDE with Espressif's esp32 board package 3.x. Select ESP32 Wrover Module with PSRAM enabled and the detected port, then upload. Check for ESP32-EYE is ready using `python -m utils.monitor`. The sketch uses [Espressif's ESP_EYE pin mapping](https://github.com/espressif/arduino-esp32/blob/master/libraries/ESP32/examples/Camera/CameraWebServer/camera_pins.h).
 
 ## Take photos
 

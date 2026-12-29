@@ -60,8 +60,8 @@ Send `MIC BITS 32` followed by `MIC RECORD 5` on the same connection. INFO MIC r
 Use the [repository setup](../../README.md) to create the PlatformIO and Python environments. Run these commands from the **repository root**. Close monitors and notebooks using the serial port. Uploading replaces the running application.
 
 ```bash
-.buildenv/bin/pio run -d firmware/EyeMic -e mic
-.buildenv/bin/pio run -d firmware/EyeMic -e mic -t upload --upload-port /dev/ttyUSB0
+.buildenv/bin/pio run -d firmware/EyeUSB -d firmware/EyeMic -e mic
+.buildenv/bin/pio run -d firmware/EyeUSB -d firmware/EyeMic -e mic -t upload --upload-port /dev/ttyUSB0
 .buildenv/bin/pio device monitor -d firmware/EyeMic -e mic --port /dev/ttyUSB0
 ```
 
@@ -87,7 +87,7 @@ Add `--baud 460800` for mic460. Play the file locally and check for audible spee
 
 Commands end in LF. Send only one at a time. `MIC RECORD N` accepts integer seconds from 1 through 30. After draining stale buffers, the device sends 50 blocks per second. Each starts with `PCM index byte_count\n` (index starts at zero), then exactly byte_count binary bytes (640 at 16 kHz and 16 bits). Read by length because samples can contain newlines. The final line is `END block_count\n`. Errors start with `ERR`. The default 32,000 bytes/s audio payload plus framing fits both configured rates. Block counts detect framing problems but cannot guarantee uninterrupted acquisition.
 
-To restore camera firmware, run `.buildenv/bin/pio run -e eye -t upload --upload-port /dev/ttyUSB0` from the repository root and reconnect at 115200 baud.
+To restore camera firmware, run `.buildenv/bin/pio run -d firmware/EyeUSB -e eye -t upload --upload-port /dev/ttyUSB0` from the repository root and reconnect at 115200 baud.
 
 ## Explore recordings in Jupyter
 

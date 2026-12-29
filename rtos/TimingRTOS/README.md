@@ -7,8 +7,6 @@ Can a task wake up on time while its results arrive late? Generate a sine wave o
 Use the original dual-core ESP32-EYE and a data USB cable. Uploading replaces the running application. From the repository root on Linux or macOS run
 
 ```bash
-python3 -m venv .buildenv
-.buildenv/bin/python -m pip install platformio
 .buildenv/bin/pio run -d rtos/TimingRTOS
 .buildenv/bin/pio device list
 .buildenv/bin/pio run -d rtos/TimingRTOS -t upload --upload-port /dev/ttyUSB0

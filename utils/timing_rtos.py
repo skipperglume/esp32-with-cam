@@ -176,22 +176,24 @@ def chart(rows, cfg):
     from io import BytesIO
     fig = Figure(figsize=(10, 5.2), layout="constrained")
     signal, jitter, queue, latency = fig.subplots(2, 2).flat
-    p = [r for r in rows if r["kind"] == "P"][-600:]
-    c = [r for r in rows if r["kind"] == "C"][-600:]
+    p = [r for r in rows if r["kind"] == "P"]
+    c = [r for r in rows if r["kind"] == "C"]
     t = [r["start_us"]/1e6 for r in p]
     signal.plot(t, [r["signal"] for r in p], color="#16867a", label="Input", lw=1)
     if c:
         signal.plot([r["finish_us"]/1e6 for r in c], [r["output"] for r in c],
                     color="#d45c20", label="Output at finish", lw=1)
     signal.legend(fontsize=8, loc="upper right")
-    signal.set(title="Signal · latest 600 points per series", xlabel="Seconds")
+    signal.set(title="Signal", xlabel="Seconds")
     jitter.plot(t, [r["jitter_us"] for r in p], color="#7653b8")
     jitter.set(title="Interval jitter (µs)", xlabel="Seconds")
     queue.step(t, [100*r["depth"]/cfg["capacity"] for r in p], color="#16867a")
     queue.set(title="Queue occupancy (%)", ylim=(-3,103), xlabel="Seconds")
     if c:
-        latency.hist([r["wait_us"]/1000 for r in c], bins=24, color="#345a91")
+        latency.hist([r["wait_us"]/1000 for r in c[-600:]], bins=24, color="#345a91")
     latency.set(title="Start-to-consumer latency", xlabel="Milliseconds", ylabel="Samples")
+    for ax in (signal, jitter, queue):
+        ax.set_xlim(0, cfg["duration_s"])
     for ax in (signal,jitter,queue,latency):
         ax.grid(alpha=.18)
     buf = BytesIO()
