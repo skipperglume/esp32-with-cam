@@ -21,6 +21,7 @@ class WiFiCamera(ESP32Eye):
     def __init__(self, host="192.168.4.1", port=3333):
         super().__init__(port)
         self.host = host
+        self.stage = "TCP connect"
 
     def __enter__(self):
         if self._link is not None:
@@ -36,6 +37,7 @@ class WiFiCamera(ESP32Eye):
             raise
 
     def _command(self, command):
+        self.stage = command
         self._link.write((command + "\n").encode())
         self._link.flush()
         line = self._link.readline(2048)
@@ -54,6 +56,7 @@ class WiFiCamera(ESP32Eye):
             tag, _, length = self._command("SNAP").partition(b" ")
             if tag != b"JPEG" or not length.isdigit() or not 0 < int(length) <= 512000:
                 raise ValueError("Invalid JPEG header")
+            self.stage = f"Receiving {int(length)} JPEG bytes"
             data = link.read(int(length))
             if len(data) != int(length) or not data.endswith(b"\xff\xd9"):
                 raise ValueError("Incomplete JPEG")
@@ -67,6 +70,7 @@ class WiFiCamera(ESP32Eye):
 
 def preview_worker(host, weights, device, session):
     """Update a single latest-frame slot. No widget calls from this thread."""
+    camera = None
     try:
         model = None
         if weights:
@@ -76,7 +80,8 @@ def preview_worker(host, weights, device, session):
             from ultralytics import YOLO
             model = YOLO(str(path))
             model.to(device)
-        with WiFiCamera(host) as camera:
+        camera = WiFiCamera(host)
+        with camera:
             previous = {}
             count = 0
             started = perf_counter()
@@ -88,6 +93,7 @@ def preview_worker(host, weights, device, session):
                     previous = settings
                 begin = perf_counter()
                 raw = camera.frame()
+                camera.stage = "Local image processing"
                 received = perf_counter()
                 shown = raw
                 detail = "Raw JPEG"
@@ -106,6 +112,7 @@ def preview_worker(host, weights, device, session):
                     f"{fps:.1f} FPS · {len(raw):,} bytes · capture + transfer + check "
                     f"{(received - begin)*1000:.1f} ms · {detail}")
     except Exception as error:
-        session["status"] = f"Error · {error}"
+        stage = camera.stage if camera is not None else "Model loading"
+        session["status"] = f"Error · {stage} · {error}"
     finally:
         session["done"].set()
