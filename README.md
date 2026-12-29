@@ -180,3 +180,27 @@ Python disables the corresponding automatic control before setting manual exposu
 ## Microphone analysis
 
 Open [microphone.ipynb](microphone.ipynb) for audio playback, waveform, FFT and spectrogram plots. The demo and WAV file modes run offline. USB recording requires [EyeMic firmware](firmware/EyeMic/README.md), which replaces the camera application when flashed.
+
+## YOLO sample images
+
+Open [yolo.ipynb](yolo.ipynb) with the project .venv kernel and run all cells. The test uses CPU inference on the bundled bus and Zidane photos. No ESP32 connection is needed. The first run downloads YOLO26n weights if missing.
+
+To install the optional dependencies in a fresh project environment after installing requirements.txt, run the following from the repository root.
+
+```bash
+uv pip install --python .venv/bin/python --torch-backend cpu -r requirements-yolo.txt
+```
+
+### Separate CPU and NVIDIA GPU benchmarks
+
+For this project's RTX 5090 Laptop GPU setup, install the CUDA 13.2 builds in the same environment. They also support CPU inference.
+
+```bash
+uv pip install --python .venv/bin/python --torch-backend cu132 'torch==2.16.0+cu132' 'torchvision==0.29.2+cu132'
+```
+
+Restart the notebook kernel after switching builds. Run the imports, weights and **Benchmark setup** cells in [yolo.ipynb](yolo.ipynb). Run **CPU only** and **NVIDIA GPU only** independently, then compare their median times. Each cell launches a fresh process and checks the output device. The GPU test needs access to NVIDIA device files. Each test predicts one image at a time and excludes model loading and warm-up. These rates measure prediction on the two bundled images, excluding camera acquisition and display.
+
+### Browse yoga photos
+
+Run [yolo_pose.ipynb](yolo_pose.ipynb) with the same environment. The **Image** slider selects one file from `yolo_image_tests/`. Toggle the skeleton and boxes or adjust the person confidence threshold. YOLO26n-pose weights are cached in `models/yolo/`. The notebook uses the GPU when available and falls back to CPU.

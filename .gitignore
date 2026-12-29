@@ -2,6 +2,7 @@
 __pycache__/
 .ipynb_checkpoints/
 captures/
+yolo_image_tests/
 .buildenv/
 .pio/
 draft.md
@@ -9,3 +10,5 @@ draft.md
 
 /timing_results/
 /presets/timing/[a-zA-Z]*.json
+
+/models/yolo/*.pt
