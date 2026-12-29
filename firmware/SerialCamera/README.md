@@ -5,8 +5,8 @@ Use [serial_camera.ipynb](../../serial_camera.ipynb) for a live JPEG preview ove
 From the repository root, build and upload with PlatformIO.
 
 ```bash
-pio run -d firmware/SerialCamera
-pio run -d firmware/SerialCamera -t upload --upload-port /dev/ttyUSB0
+.buildenv/bin/pio run -d firmware/SerialCamera
+.buildenv/bin/pio run -d firmware/SerialCamera -t upload --upload-port /dev/ttyUSB0
 ```
 
 Open the notebook from the project root and run all cells. Select the USB port, then click **Start preview**. Choose QVGA (320 × 240) for speed or VGA (640 × 480) for detail. Lower JPEG quality numbers preserve more detail and usually increase transfer time. **Save JPEG** writes the displayed frame to `captures/`. Stop finishes the pending request and closes the port.
