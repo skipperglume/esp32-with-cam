@@ -6,6 +6,7 @@ from pathlib import Path
 from time import perf_counter
 
 from PIL import Image
+from utils.zoom import zoom_frame
 
 from utils.capture import save_frame
 from utils.esp32eye import ESP32Eye
@@ -86,7 +87,7 @@ def preview_worker(host, weights, device, session):
             count = 0
             started = perf_counter()
             while not session["stop"].is_set():
-                settings, confidence = session["options"]
+                settings, confidence, view = session["options"]
                 changes = {k: v for k, v in settings.items() if previous.get(k) != v}
                 if changes:
                     camera.configure(**changes)
@@ -95,10 +96,10 @@ def preview_worker(host, weights, device, session):
                 raw = camera.frame()
                 camera.stage = "Local image processing"
                 received = perf_counter()
-                shown = raw
+                clean = shown = zoom_frame(raw, view)
                 detail = "Raw JPEG"
                 if model is not None:
-                    with Image.open(BytesIO(raw)) as photo:
+                    with Image.open(BytesIO(clean)) as photo:
                         result = model.predict(photo.convert("RGB"), device=device, conf=confidence,
                                                imgsz=640, verbose=False)[0].cpu()
                     elapsed = (perf_counter() - received) * 1000
@@ -109,8 +110,8 @@ def preview_worker(host, weights, device, session):
                 count += 1
                 fps = count / (perf_counter() - started)
                 session["latest"] = (count, raw, shown,
-                    f"{fps:.1f} FPS · {len(raw):,} bytes · capture + transfer + check "
-                    f"{(received - begin)*1000:.1f} ms · {detail}")
+                    f"{settings['size']} · {view[0]:g}× · {fps:.1f} FPS · {len(raw):,} bytes · capture + transfer + check "
+                    f"{(received - begin)*1000:.1f} ms · {detail}", clean)
     except Exception as error:
         stage = camera.stage if camera is not None else "Model loading"
         session["status"] = f"Error · {stage} · {error}"

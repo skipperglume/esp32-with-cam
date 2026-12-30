@@ -27,11 +27,15 @@ static void initEyeCamera() {
   c.ledc_timer = LEDC_TIMER_0;
   c.xclk_freq_hz = 20000000;
   c.pixel_format = PIXFORMAT_JPEG;
-  c.frame_size = FRAMESIZE_VGA;
+  c.frame_size = FRAMESIZE_UXGA;  // Reserve a full-resolution JPEG buffer in PSRAM.
   c.jpeg_quality = 12;
   c.fb_count = 1;
   c.fb_location = CAMERA_FB_IN_PSRAM;
   statusCode = esp_camera_init(&c);
+  if (statusCode == ESP_OK) {
+    sensor_t *sensor = esp_camera_sensor_get();
+    if (!sensor || sensor->set_framesize(sensor, FRAMESIZE_VGA)) statusCode = ESP_FAIL;
+  }
 }
 
 static void eyeCommand(Stream &output, String command) {
@@ -64,8 +68,9 @@ static void eyeCommand(Stream &output, String command) {
     sensor_t *cameraSensor = esp_camera_sensor_get();
     if (command.startsWith("SET ")) {
       int result = -1;
-      if (command == "SET SIZE VGA" || command == "SET SIZE QVGA") {
-        result = cameraSensor->set_framesize(cameraSensor, command.endsWith("QVGA") ? FRAMESIZE_QVGA : FRAMESIZE_VGA);
+      if (command == "SET SIZE UXGA" || command == "SET SIZE VGA" || command == "SET SIZE QVGA") {
+        result = cameraSensor->set_framesize(cameraSensor, command.endsWith("UXGA") ? FRAMESIZE_UXGA :
+                                             command.endsWith("QVGA") ? FRAMESIZE_QVGA : FRAMESIZE_VGA);
       } else {
         struct Control {
           const char *name;
@@ -111,7 +116,8 @@ static void eyeCommand(Stream &output, String command) {
                   "\"contrast\":%d,\"saturation\":%d,\"white_balance\":%u,"
                   "\"awb_gain\":%u,\"wb_mode\":%u,\"auto_exposure\":%u,"
                   "\"exposure\":%u,\"auto_gain\":%u,\"gain\":%u,\"lens_correction\":%u,\"horizontal_flip\":%u,\"vertical_flip\":%u}\n",
-                  cameraSensor->id.PID, state.framesize == FRAMESIZE_QVGA ? "QVGA" : "VGA",
+                  cameraSensor->id.PID, state.framesize == FRAMESIZE_UXGA ? "UXGA" :
+                  state.framesize == FRAMESIZE_QVGA ? "QVGA" : "VGA",
                   state.quality, state.brightness, state.contrast, state.saturation,
                   state.awb, state.awb_gain, state.wb_mode, state.aec,
                   state.aec_value, state.agc, state.agc_gain, state.lenc,

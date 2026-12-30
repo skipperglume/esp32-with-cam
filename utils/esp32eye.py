@@ -60,8 +60,8 @@ class ESP32Eye:
                   auto_gain=None, gain=None, lens_correction=None,
                   horizontal_flip=None, vertical_flip=None):
         """Apply settings in order. Manual exposure and gain disable automation."""
-        if size is not None and size not in ("VGA", "QVGA"):
-            raise ValueError("size must be VGA or QVGA")
+        if size is not None and size not in ("VGA", "QVGA", "UXGA"):
+            raise ValueError("size must be VGA, QVGA or UXGA")
         if exposure is not None:
             if auto_exposure:
                 raise ValueError("Manual exposure conflicts with auto_exposure")

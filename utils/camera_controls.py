@@ -28,7 +28,8 @@ class CameraControls:
 
         group("1. Image settings")
         add("size", w.Dropdown(description="Resolution", options={
-            "QVGA (320 × 240 pixels)": "QVGA", "VGA (640 × 480 pixels)": "VGA"}))
+            "QVGA (320 × 240 pixels)": "QVGA", "VGA (640 × 480 pixels)": "VGA",
+            "UXGA (1600 × 1200 → VGA)": "UXGA"}))
         slider("quality", "JPEG quality", 10, 40, 16)
         slider("brightness", "Brightness", -2, 2)
         slider("contrast", "Contrast", -2, 2)
@@ -50,6 +51,15 @@ class CameraControls:
         toggle("horizontal_flip", "Horizontal flip", False)
         toggle("vertical_flip", "Vertical flip", False)
 
+        group("5. Notebook zoom and pan")
+        add("zoom", w.ToggleButtons(description="Zoom", options={
+            "1×": 1.0, "2×": 2.0, "2.5×": 2.5, "4×": 4.0}))
+        slider("pan_x", "Left ↔ right", -100, 100)
+        slider("pan_y", "Up ↔ down", -100, 100)
+        reset_view = w.Button(description="Reset view")
+        reset_view.on_click(self.reset_view)
+        panels[-1].children[0].children += (reset_view,)
+
         self.defaults = self.values()
         self.name = w.Combobox(description="Preset", placeholder="Choose or enter a name")
         self.refresh_names()
@@ -65,8 +75,19 @@ class CameraControls:
     def values(self):
         return {key: field.value for key, field in self.fields.items()}
 
+    view_keys = ("zoom", "pan_x", "pan_y")
+
+    def view(self):
+        return tuple(self.fields[k].value for k in self.view_keys)
+
+    def reset_view(self, _):
+        for key in self.view_keys:
+            self.fields[key].value = self.defaults[key]
+
     def settings(self):
         values = self.values()
+        for key in self.view_keys:
+            del values[key]
         for key in ("exposure", "gain"):
             if values["auto_" + key]:
                 del values[key]
@@ -82,13 +103,15 @@ class CameraControls:
         return self.directory / (name + ".json")
 
     def apply(self, values):
+        if isinstance(values, dict) and values.keys() == self.defaults.keys() - set(self.view_keys):
+            values = {**self.defaults, **values}
         if not isinstance(values, dict) or values.keys() != self.defaults.keys():
             raise ValueError("Preset fields do not match this camera.")
         for key, value in values.items():
             field = self.fields[key]
             if (type(value) is not type(self.defaults[key])
                     or isinstance(field, w.IntSlider) and not field.min <= value <= field.max
-                    or isinstance(field, w.Dropdown) and value not in field._options_values):
+                    or isinstance(field, (w.Dropdown, w.ToggleButtons)) and value not in field._options_values):
                 raise ValueError(f"Invalid preset value for {key}")
         for key, value in values.items():
             self.fields[key].value = value
