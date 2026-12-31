@@ -1,18 +1,26 @@
 # Eye Camera for Android
 
-This native viewer connects directly to the ESP32-EYE over Wi-Fi. It displays one JPEG at a time using the existing WiFiCamera TCP protocol. ESP32 frames stay in memory. The viewer does not save photos.
+This native viewer connects directly to the ESP32-EYE over Wi-Fi. It displays one JPEG at a time using the existing WiFiCamera TCP protocol. ESP32 frames stay in memory. Both live viewers can save the displayed frame.
+
+## Save a photo
+
+Select a mode and tap **Take photo** once the desired result appears. The gallery album **Pictures/Eye Camera** contains the JPEG at preview resolution, including any visible detection labels, boxes or pose joints. **None** saves a plain frame. Android 8 and 9 require storage permission to save.
 
 ## Detection modes
 
-Tap **Mode** in the ESP32 viewer. **None** is the default and skips inference. **Detection** draws labeled boxes. **Pose estimation** draws people and visible joints. Both run locally on the phone with ONNX Runtime. Inference runs before displaying each frame and may lower the frame rate.
+Tap **Mode** in either live viewer. **None** is the default and skips inference. **Detection** draws labeled boxes. **Pose estimation** draws people and visible joints. Both run locally on the phone with ONNX Runtime. Inference runs before displaying each frame and may lower the frame rate.
 
-VGA (640 × 480) is the default. QVGA (320 × 240) uses less bandwidth but has less detail. Both are scaled proportionally and padded to 640 × 640 for YOLO26. Boxes and joints are mapped back to the original frame. Confidence cutoffs are 0.25 for boxes and 0.5 for joints.
+On ESP32-EYE, VGA (640 × 480) is the default. QVGA (320 × 240) uses less bandwidth but has less detail. Both are scaled proportionally and padded to 640 × 640 for YOLO26. Boxes and joints are mapped back to the original frame. Confidence cutoffs are 0.25 for boxes and 0.5 for joints.
 
 The exported models and class labels are included in app/src/main/assets. To regenerate from the repository's models/yolo checkpoints, run export_models.py with the project's Python environment plus onnx and onnxruntime. The script tests both exports using the Ultralytics bus sample.
 
-## Test the phone camera
+## Live phone camera
 
-Choose **Open phone camera** without connecting the ESP32. The app checks for camera hardware and a capture app. Take a picture and confirm it in the system camera. **Capture passed** means the viewer decoded a real photo. Check the preview, dimensions and file size. Try cancelling and taking another picture.
+Choose **Open phone camera** and allow camera access. The live preview uses the back camera when available, otherwise the front camera. CameraX requests 640 × 480 and selects a supported size. The viewer rotates frames before inference and shows the actual dimensions below the preview. Tap **Mode** to change models. No ESP32 connection is needed.
+
+## Test a still photo
+
+Choose **Take test photo**. The app checks for camera hardware and a capture app. Take a picture and confirm it in the system camera. **Capture passed** means the viewer decoded a real photo. Check the preview, dimensions and file size. Try cancelling and taking another picture.
 
 The app requests a full-size photo using a temporary URI grant. It keeps one temporary file in its private cache and replaces it on the next attempt. It does not publish to the gallery. The camera app controls the capture itself. This checks still capture. It does not test continuous CameraX access.
 

@@ -35,9 +35,13 @@ public final class Home extends Activity {
         title.setTextColor(0xff77e4cf);
         title.setTextSize(21);
         root.addView(title);
+        Button live = new Button(this);
+        live.setText("Open phone camera");
+        live.setOnClickListener(v -> openPhone(42));
+        root.addView(live);
         phone = new Button(this);
-        phone.setText("Open phone camera");
-        phone.setOnClickListener(v -> capture());
+        phone.setText("Take test photo");
+        phone.setOnClickListener(v -> openPhone(43));
         root.addView(phone);
         Button esp = new Button(this);
         esp.setText("Open ESP32-EYE");
@@ -55,11 +59,29 @@ public final class Home extends Activity {
         PackageManager pm = getPackageManager();
         boolean hardware = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
         boolean available = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).resolveActivity(pm) != null;
+        live.setEnabled(hardware);
         phone.setEnabled(hardware && available);
         status.setText(!hardware ? "No camera hardware reported." : !available
                 ? "Camera detected, but no camera app is available."
-                : "Phone camera detected. Take a temporary test photo or join ESP32-EYE Wi-Fi for live video.");
+                : "Open either camera and tap Mode for pose estimation or object detection.");
         if (state != null && state.getBoolean("captured")) showPhoto();
+    }
+
+    private void openPhone(int request) {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, request);
+        } else if (request == 42) {
+            startActivity(new Intent(this, PhoneViewer.class));
+        } else {
+            capture();
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != 42 && request != 43) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) openPhone(request);
+        else status.setText("Allow camera access in app settings to use the phone camera.");
     }
 
     private void capture() {

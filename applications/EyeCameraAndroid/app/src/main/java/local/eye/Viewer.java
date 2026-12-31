@@ -16,9 +16,9 @@ import org.json.JSONObject;
 
 public final class Viewer extends Activity {
     private UsbSetup setup;
-    private enum Mode { NONE, POSE, DETECTION }
     private volatile Mode mode = Mode.NONE;
     private Button inference;
+    private FramePhoto photo;
     private ImageView image;
     private TextView status;
     private Button start;
@@ -34,6 +34,7 @@ public final class Viewer extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        photo = new FramePhoto(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff0c151c);
@@ -48,16 +49,7 @@ public final class Viewer extends Activity {
         LinearLayout heading = new LinearLayout(this);
         title.setText("ESP32-EYE");
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        inference = new Button(this);
-        inference.setText("Mode: None");
-        String[] choices = {"None", "Pose estimation", "Detection"};
-        inference.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Detection mode")
-                .setSingleChoiceItems(choices, mode.ordinal(), (dialog, index) -> {
-                    mode = Mode.values()[index];
-                    inference.setText("Mode: " + choices[index]);
-                    dialog.dismiss();
-                }).show());
+        inference = Mode.button(this, () -> mode, selected -> mode = selected);
         heading.addView(inference);
         root.addView(heading);
         setup = new UsbSetup(this);
@@ -71,6 +63,7 @@ public final class Viewer extends Activity {
         settings.setEnabled(false);
         settings.setOnClickListener(v -> showSettings(!panel.isShown()));
         tools.addView(settings, new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(photo.button, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(tools);
         image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -210,6 +203,7 @@ public final class Viewer extends Activity {
                 runOnUiThread(() -> {
                     if (current == socket && mode == selected) {
                         image.setImageBitmap(frame);
+                        photo.display(frame);
                         status.setText(stats);
                     }
                     displayed.countDown();
@@ -247,7 +241,13 @@ public final class Viewer extends Activity {
         super.onDestroy();
     }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        photo.permissionResult(request, results);
+    }
+
     @Override protected void onStop() {
+        photo.display(null);
         stop("Stopped");
         image.setImageDrawable(null);
         super.onStop();
