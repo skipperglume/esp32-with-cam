@@ -15,6 +15,8 @@ import java.util.concurrent.CountDownLatch;
 import org.json.JSONObject;
 
 public final class Viewer extends Activity {
+    private LinearLayout root, heading, tools;
+    private HorizontalScrollView bar, strip;
     private UsbSetup setup;
     private volatile Mode mode = Mode.NONE;
     private Button inference;
@@ -24,11 +26,141 @@ public final class Viewer extends Activity {
     private Button resolution;
     private Button start;
 
+    private final Playback playback = new Playback();
+    private Button pause, next, json, last;
+    private LinearLayout hybridTools, confidenceRow;
+    private YoloConfidence yoloConfidence;
+    private int threshold = 50;
+    private String frameStats;
+    private HybridFaces.Result source;
+    private CheckBox esp, androidBoxes, scores, auto;
+    private HybridFaces.Result shown, latest;
+    private volatile boolean saving;
+    private int savedCount;
+    private static final int WRITE_PAIR = 816;
+
     private void selectMode(Mode selected) {
+        if (playback.paused()) setPaused(false);
         mode = selected;
-        resolution.setEnabled(selected != Mode.HYBRID);
-        resolution.setText(selected == Mode.HYBRID || size.equals("QVGA") ? "QVGA 320 × 240" : "VGA 640 × 480");
+        yoloConfidence.select(selected);
+        confidenceRow.setVisibility(selected == Mode.HYBRID ? android.view.View.VISIBLE : android.view.View.GONE);
+        hybridTools.setVisibility(selected == Mode.HYBRID ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (selected != Mode.HYBRID) auto.setChecked(false);
     }
+
+    private Button action(LinearLayout row, String label, Runnable callback) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setOnClickListener(v -> callback.run());
+        row.addView(button);
+        return button;
+    }
+
+    private CheckBox toggle(String text, boolean checked) {
+        CheckBox box = new CheckBox(this);
+        box.setText(text);
+        box.setChecked(checked);
+        hybridTools.addView(box);
+        box.setOnCheckedChangeListener((v, on) -> redraw());
+        return box;
+    }
+
+    private void redraw() {
+        if (source == null) return;
+        shown = null;
+        try {
+            shown = source.filtered(threshold);
+            status.setText(frameStats + shown.stats);
+            Bitmap view = shown.render(esp.isChecked(), androidBoxes.isChecked(), scores.isChecked());
+            image.setImageBitmap(view);
+            photo.display(view);
+        } catch (org.json.JSONException e) {
+            status.setText("Invalid face coordinates");
+        }
+    }
+
+    private void inspect(HybridFaces.Result result, boolean preview) {
+        if (result == null) return;
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(8), dp(16), dp(8));
+        scroll.addView(body);
+        TextView text = new TextView(this);
+        text.setTextIsSelectable(true);
+        try {
+            if (preview) {
+                ImageView still = new ImageView(this);
+                still.setAdjustViewBounds(true);
+                still.setImageBitmap(result.render(true, true, true));
+                body.addView(still, new LinearLayout.LayoutParams(-1, -2));
+            }
+            text.setText(result.meta.toString(2));
+        } catch (org.json.JSONException error) {
+            text.setText(error.toString());
+        }
+        body.addView(text);
+        new android.app.AlertDialog.Builder(this).setTitle(preview ? "Last detection" : "ESP-WHO JSON")
+                .setView(scroll).setPositiveButton("Close", null).show();
+    }
+
+    private void setPaused(boolean value) {
+        playback.pause(value);
+        pause.setText(value ? "Resume" : "Pause");
+        next.setEnabled(value);
+    }
+
+    private void addHybridControls() {
+        strip = new HorizontalScrollView(this);
+        hybridTools = new LinearLayout(this);
+        strip.addView(hybridTools);
+
+        esp = toggle("ESP-WHO", true);
+        androidBoxes = toggle("Android", true);
+        scores = toggle("Scores", true);
+        auto = toggle("Auto-save", false);
+        auto.setOnCheckedChangeListener((v, on) -> {
+            if (on && android.os.Build.VERSION.SDK_INT < 29 &&
+                    checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                auto.setChecked(false);
+                requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, WRITE_PAIR);
+                return;
+            }
+            saving = on;
+            if (on) Toast.makeText(this, "Every positive frame → Download/Eye Camera", Toast.LENGTH_LONG).show();
+        });
+        json = action(hybridTools, "JSON", () -> inspect(source, false));
+        last = action(hybridTools, "Last detection", () -> inspect(latest, true));
+        json.setEnabled(false);
+        last.setEnabled(false);
+        yoloConfidence = new YoloConfidence(this, frame -> {
+            image.setImageBitmap(frame);
+            photo.display(frame);
+        });
+        confidenceRow = new LinearLayout(this);
+        TextView label = new TextView(this);
+        label.setTextColor(Color.WHITE);
+        label.setText("ESP-WHO ≥ 50%");
+        confidenceRow.addView(label);
+        SeekBar slider = new SeekBar(this);
+        slider.setContentDescription("Minimum ESP-WHO confidence percent");
+        slider.setMax(50);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean user) {
+                threshold = 50 + progress;
+                label.setText("ESP-WHO ≥ " + threshold + "%");
+                redraw();
+                latest = shown != null && shown.positive ? shown : null;
+                last.setEnabled(latest != null);
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        confidenceRow.addView(slider, new LinearLayout.LayoutParams(0, -2, 1));
+        selectMode(mode);
+    }
+
     private Button settings;
     private CameraSettings panel;
     private final ConcurrentLinkedQueue<String> commands = new ConcurrentLinkedQueue<>();
@@ -42,7 +174,7 @@ public final class Viewer extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         photo = new FramePhoto(this);
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff0c151c);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -53,17 +185,17 @@ public final class Viewer extends Activity {
         TextView title = new TextView(this);
         title.setTextSize(20);
         title.setTextColor(0xff77e4cf);
-        LinearLayout heading = new LinearLayout(this);
+        heading = new LinearLayout(this);
         title.setText("ESP32-EYE");
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         inference = Mode.button(this, () -> mode, this::selectMode);
         heading.addView(inference);
-        root.addView(heading);
+
         setup = new UsbSetup(this);
         Button usb = new Button(this);
         usb.setText("Connect USB");
         usb.setOnClickListener(v -> setup.connect());
-        LinearLayout tools = new LinearLayout(this);
+        tools = new LinearLayout(this);
         tools.addView(usb, new LinearLayout.LayoutParams(0, -2, 1));
         settings = new Button(this);
         settings.setText("Settings");
@@ -71,19 +203,19 @@ public final class Viewer extends Activity {
         settings.setOnClickListener(v -> showSettings(!panel.isShown()));
         tools.addView(settings, new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(photo.button, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(tools);
+
         image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setBackgroundColor(Color.BLACK);
         image.setContentDescription("Camera preview");
-        root.addView(image, new LinearLayout.LayoutParams(-1, 0, 1));
+
         panel = new CameraSettings(this, commands);
-        root.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1));
+
         status = new TextView(this);
         status.setText("Join ESP32-EYE Wi-Fi, then tap Start.");
         status.setPadding(0, dp(8), 0, dp(8));
         status.setTextColor(Color.WHITE);
-        root.addView(status);
+
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         start = new Button(this);
@@ -92,16 +224,65 @@ public final class Viewer extends Activity {
             if (current == null) connect();
             else stop("Stopped");
         });
-        controls.addView(start, new LinearLayout.LayoutParams(0, -2, 1));
+        controls.addView(start);
         resolution = new Button(this);
         resolution.setText("VGA 640 × 480");
+        resolution.setTextSize(12);
         resolution.setOnClickListener(v -> {
             size = size.equals("VGA") ? "QVGA" : "VGA";
             resolution.setText(size.equals("VGA") ? "VGA 640 × 480" : "QVGA 320 × 240");
         });
-        controls.addView(resolution, new LinearLayout.LayoutParams(0, -2, 2));
-        root.addView(controls);
+        controls.addView(resolution);
+
+
+        pause = action(controls, "Pause", () -> setPaused(!playback.paused()));
+        next = action(controls, "Next frame", () -> {
+            next.setEnabled(false);
+            playback.next();
+        });
+        pause.setEnabled(false);
+        next.setEnabled(false);
+
+        bar = new HorizontalScrollView(this);
+
+        bar.addView(controls);
+
+        addHybridControls();
+        arrange(getResources().getConfiguration());
         setContentView(root);
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        arrange(config);
+    }
+
+    private void arrange(android.content.res.Configuration config) {
+        for (android.view.View v : new android.view.View[]{heading, tools, image, panel, status, bar, strip, confidenceRow, yoloConfidence}) {
+            if (v.getParent() != null) ((android.view.ViewGroup)v.getParent()).removeView(v);
+        }
+        root.removeAllViews();
+        boolean wide = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        root.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        LinearLayout controls = root;
+        if (wide) {
+            root.addView(image, new LinearLayout.LayoutParams(0, -1, 1));
+            controls = new LinearLayout(this);
+            controls.setOrientation(LinearLayout.VERTICAL);
+            ScrollView sidebar = new ScrollView(this);
+            sidebar.addView(controls);
+            root.addView(sidebar, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        controls.addView(heading);
+        controls.addView(tools);
+        if (!wide) root.addView(image, new LinearLayout.LayoutParams(-1, 0, 1));
+        controls.addView(panel, wide ? new LinearLayout.LayoutParams(-1, -2)
+                                     : new LinearLayout.LayoutParams(-1, 0, 1));
+        controls.addView(status);
+        controls.addView(bar);
+        controls.addView(strip);
+        controls.addView(confidenceRow);
+        controls.addView(yoloConfidence);
     }
 
     private void showSettings(boolean visible) {
@@ -118,6 +299,14 @@ public final class Viewer extends Activity {
             Socket socket = new Socket();
             current = socket;
             start.setText("Stop");
+            savedCount = 0;
+            auto.setText("Auto-save");
+            yoloConfidence.select(mode);
+            latest = source = shown = null;
+            json.setEnabled(false);
+            last.setEnabled(false);
+            image.setImageDrawable(null);
+            photo.display(null);
             status.setText("Connecting to 192.168.4.1 …");
             image.setKeepScreenOn(true);
             new Thread(() -> stream(network, socket), "camera").start();
@@ -145,12 +334,26 @@ public final class Viewer extends Activity {
             long began = SystemClock.elapsedRealtime();
             int count = 0;
             boolean first = true;
+            long keepAlive = began;
             while (current == socket) {
+                long ticket = playback.request();
+                if (ticket < 0) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (now - keepAlive >= 10000) {
+                        stage = "INFO CAMERA";
+                        camera.command(stage);
+                        keepAlive = now;
+                    }
+                    Thread.sleep(50);
+                    began += SystemClock.elapsedRealtime() - now;
+                    continue;
+                }
+                Yolo.Result predictions = null;
                 Mode selected = mode;
                 boolean compare = selected == Mode.HYBRID;
                 if (compare && !supportsFaces)
                     throw new IOException("Hybrid faces requires WiFiWHO firmware");
-                String requested = compare ? "QVGA" : size;
+                String requested = size;
                 if (!requested.equals(active)) {
                     stage = "SET SIZE " + requested;
                     if (!requested.equals(new JSONObject(camera.command(stage)).optString("size")))
@@ -191,7 +394,7 @@ public final class Viewer extends Activity {
                 decode.inMutable = selected != Mode.NONE;
                 Bitmap frame = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, decode);
                 if (frame == null) throw new IOException("JPEG decode failed");
-                String comparison = "";
+                HybridFaces.Result detection = null;
                 try {
                     if (hybrid != null && !compare) {
                         hybrid.close();
@@ -203,10 +406,10 @@ public final class Viewer extends Activity {
                     }
                     if (compare) {
                         if (hybrid == null) hybrid = new HybridFaces();
-                        comparison = hybrid.annotate(frame, metadata);
+                        detection = hybrid.detect(frame, metadata);
                     } else if (selected != Mode.NONE) {
                         if (model == null) model = new Yolo(getAssets(), selected == Mode.POSE);
-                        if (current == socket && mode == selected) model.annotate(frame);
+                        if (current == socket && mode == selected) predictions = model.detect(frame);
                     }
                 } catch (Exception | LinkageError error) {
                     android.util.Log.e("Viewer", "Inference unavailable", error);
@@ -218,19 +421,53 @@ public final class Viewer extends Activity {
                     });
                     continue;
                 }
+                final Yolo.Result yolo = predictions;
+                final HybridFaces.Result result = detection;
+                final HybridFaces.Result[] persist = {null};
                 double fps = ++count * 1000.0 / Math.max(1, SystemClock.elapsedRealtime() - began);
                 String stats = String.format(Locale.US, "%d × %d   ·   %.1f FPS   ·   %,d bytes",
-                        frame.getWidth(), frame.getHeight(), fps, jpeg.length) + comparison;
+                        frame.getWidth(), frame.getHeight(), fps, jpeg.length);
                 CountDownLatch displayed = new CountDownLatch(1);
                 runOnUiThread(() -> {
-                    if (current == socket && mode == selected) {
-                        image.setImageBitmap(frame);
-                        photo.display(frame);
+                    if (current == socket && mode == selected && playback.accept(ticket)) {
+                        source = result;
+                        shown = null;
+                        frameStats = stats;
+                        json.setEnabled(result != null);
+                        pause.setEnabled(true);
+                        next.setEnabled(playback.paused());
                         status.setText(stats);
+                        if (yolo != null) yoloConfidence.show(yolo);
+                        else if (result == null) {
+                            image.setImageBitmap(frame);
+                            photo.display(frame);
+                        } else {
+                            redraw();
+                            if (shown != null && shown.positive) {
+                                latest = shown;
+                                last.setEnabled(true);
+                                if (saving) persist[0] = shown;
+                            }
+                        }
                     }
                     displayed.countDown();
                 });
                 displayed.await();
+                // Apply backpressure instead of accumulating unbounded bitmaps.
+                if (persist[0] != null) {
+                    try {
+                        DetectionStore.save(getContentResolver(), persist[0]);
+                        runOnUiThread(() -> {
+                            if (current == socket) auto.setText("Auto-save (" + (++savedCount) + ")");
+                        });
+                    } catch (Exception error) {
+                        runOnUiThread(() -> {
+                            if (current != socket) return;
+                            auto.setChecked(false);
+                            Toast.makeText(this, "Auto-save failed: " + error.getMessage(), Toast.LENGTH_LONG).show();
+                        });
+                    }
+                }
             }
         } catch (Exception error) {
             String message = stage + " · " + error;
@@ -249,6 +486,9 @@ public final class Viewer extends Activity {
             current = null;
             commands.clear();
         }
+        setPaused(false);
+        pause.setEnabled(false);
+        auto.setChecked(false);
         showSettings(false);
         settings.setEnabled(false);
         if (socket != null) {
@@ -266,12 +506,19 @@ public final class Viewer extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        photo.permissionResult(request, results);
+        if (request == WRITE_PAIR) {
+            if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && mode == Mode.HYBRID) auto.setChecked(true);
+        } else photo.permissionResult(request, results);
     }
 
     @Override protected void onStop() {
         photo.display(null);
         stop("Stopped");
+        yoloConfidence.select(mode);
+        latest = source = shown = null;
+        json.setEnabled(false);
+        last.setEnabled(false);
         image.setImageDrawable(null);
         super.onStop();
     }

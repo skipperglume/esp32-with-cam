@@ -39,7 +39,7 @@ final class Yolo implements AutoCloseable {
         }
     }
 
-    void annotate(Bitmap frame) throws OrtException {
+    Result detect(Bitmap frame) throws OrtException {
         int w = frame.getWidth(), h = frame.getHeight();
         float scale = SIZE / (float) Math.max(w, h);
         float dx = (SIZE - w * scale) / 2, dy = (SIZE - h * scale) / 2;
@@ -54,10 +54,8 @@ final class Yolo implements AutoCloseable {
         }
         try (OnnxTensor tensor = OnnxTensor.createTensor(env, rgb, new long[]{1, 3, SIZE, SIZE});
              OrtSession.Result result = session.run(Collections.singletonMap("images", tensor))) {
-            Canvas canvas = new Canvas(frame);
             float[][] rows = ((float[][][]) result.get(0).getValue())[0];
             for (float[] row : rows) {
-                if (row[4] < .25f) continue;
                 // End-to-end YOLO26 returns pixel xyxy, confidence, class and optional keypoints.
                 for (int k = 0; k < 4; k += 2) {
                     row[k] = (row[k] - dx) / scale;
@@ -67,12 +65,37 @@ final class Yolo implements AutoCloseable {
                     row[k] = (row[k] - dx) / scale;
                     row[k+1] = (row[k+1] - dy) / scale;
                 }
-                draw(canvas, row, w / 640f);
             }
+            return new Result(frame, rows, names, pose);
         }
     }
 
-    private void draw(Canvas canvas, float[] r, float unit) {
+    static final class Result {
+        private final Bitmap original;
+        private final float[][] rows;
+        private final List<String> names;
+        private final boolean pose;
+
+        Result(Bitmap original, float[][] rows, List<String> names, boolean pose) {
+            this.original = original;
+            this.rows = rows;
+            this.names = names;
+            this.pose = pose;
+        }
+
+        Bitmap render(float threshold) {
+            Bitmap frame = original.copy(Bitmap.Config.ARGB_8888, true);
+            Canvas canvas = new Canvas(frame);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            for (float[] row : rows) {
+                if (row[4] >= threshold)
+                    draw(canvas, row, frame.getWidth() / 640f, paint, names, pose);
+            }
+            return frame;
+        }
+    }
+
+    private static void draw(Canvas canvas, float[] r, float unit, Paint paint, List<String> names, boolean pose) {
         paint.setStrokeWidth(3 * unit);
         paint.setColor(0xff77e4cf);
         paint.setStyle(Paint.Style.STROKE);

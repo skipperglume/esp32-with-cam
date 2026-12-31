@@ -6,13 +6,25 @@ This native viewer connects directly to the ESP32-EYE over Wi-Fi. It displays on
 
 Select a mode and tap **Take photo** once the desired result appears. The gallery album **Pictures/Eye Camera** contains the JPEG at preview resolution, including any visible detection labels, boxes or pose joints. **None** saves a plain frame. Android 8 and 9 require storage permission to save.
 
+## Inspect ESP32 frames (v1.3)
+
+Swipe the control rows horizontally for more buttons. In landscape the preview stays beside a scrollable panel. **Pause** freezes the displayed frame. **Next frame** requests one new image while paused. **Resume** restarts continuous capture. A periodic INFO CAMERA request keeps the socket open while paused. Changing mode resumes playback.
+
+In **Hybrid faces** the following controls are available.
+
+- **ESP-WHO** and **Android** independently show boxes and landmarks. Change them while paused to inspect the same pixels. **Scores** shows ESP-WHO confidence percentages. ML Kit does not supply an equivalent face score.
+- **ESP-WHO ≥** filters green boxes, landmarks, counts and saved ESP-WHO data from 50% to 100%, including the selected score. Drag while paused to review the same frame. Changing the threshold resets Last detection to the current qualifying frame or clears it. At 50% either detector can trigger saving and Last detection. Above 50% a qualifying ESP-WHO face is required. Blue Android results remain independent. The JSON button always shows the original unfiltered metadata.
+- **JSON** opens the ESP32 metadata for the frame visible at the time of the tap. **Last detection** opens a snapshot of the latest positive frame with both overlays and its ESP32 JSON. It stays available through empty frames until the next session or leaving the viewer.
+- **Auto-save** starts off. Enable it to save one PNG with both overlays and a matching JSON with ESP32 metadata and Android boxes for each qualifying displayed frame. Display toggles do not affect these files. Look in **Download/Eye Camera**. The counter reports completed pairs. Saving can reduce FPS and fill storage quickly. Stop or leave hybrid mode to disable it.
+- **Take photo** saves the displayed view with your current overlay choices to Pictures.
+
 ## Detection modes
 
-For **Hybrid faces**, flash [WiFiWHO](../../firmware/WiFiWHO/README.md) and choose **Open ESP32-EYE → Mode → Hybrid faces → Start**. Green solid boxes are ESP-WHO and blue dashed boxes are Android ML Kit. The app compares one QVGA JPEG at a time. Both models run offline. Regular WiFiCamera firmware supports the other modes.
+For **Hybrid faces**, flash [WiFiWHO](../../firmware/WiFiWHO/README.md) and choose **Open ESP32-EYE → Mode → Hybrid faces → Start**. Green solid boxes are ESP-WHO and blue dashed boxes are Android ML Kit. The app compares one VGA or QVGA JPEG at a time. Update WiFiWHO before using VGA. Both models run offline. Regular WiFiCamera firmware supports the other modes.
 
 Tap **Mode** in either live viewer. **None** is the default and skips inference. **Detection** draws labeled boxes. **Pose estimation** draws people and visible joints. Both run locally on the phone with ONNX Runtime. Inference runs before displaying each frame and may lower the frame rate.
 
-On ESP32-EYE, VGA (640 × 480) is the default. QVGA (320 × 240) uses less bandwidth but has less detail. Both are scaled proportionally and padded to 640 × 640 for YOLO26. Boxes and joints are mapped back to the original frame. Confidence cutoffs are 0.25 for boxes and 0.5 for joints.
+On ESP32-EYE, VGA (640 × 480) is the default. QVGA (320 × 240) uses less bandwidth but has less detail. Both are scaled proportionally and padded to 640 × 640 for YOLO26. Boxes and joints are mapped back to the original frame. On both cameras, the **YOLO ≥** slider sets the minimum detection or person score from 1% to 100% (default 25%). A score equal to the cutoff passes. Changing it redraws the displayed frame, even when paused. Individual pose joints still require 50% confidence.
 
 The exported models and class labels are included in app/src/main/assets. To regenerate from the repository's models/yolo checkpoints, run export_models.py with the project's Python environment plus onnx and onnxruntime. The script tests both exports using the Ultralytics bus sample.
 

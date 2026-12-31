@@ -33,6 +33,7 @@ public final class PhoneViewer extends ComponentActivity {
     private Button selector;
     private volatile Mode mode = Mode.NONE;
     private volatile boolean active;
+    private YoloConfidence confidence;
     private Yolo model; // Worker thread only.
 
     @Override public void onCreate(Bundle state) {
@@ -48,7 +49,15 @@ public final class PhoneViewer extends ComponentActivity {
                     pad + insets.getSystemWindowInsetRight(), pad + insets.getSystemWindowInsetBottom());
             return insets;
         });
-        selector = Mode.button(this, () -> mode, selected -> mode = selected);
+        confidence = new YoloConfidence(this, frame -> {
+            preview.setImageBitmap(frame);
+            photo.display(frame);
+        });
+        confidence.select(mode);
+        selector = Mode.button(this, () -> mode, selected -> {
+            mode = selected;
+            confidence.select(mode);
+        });
         LinearLayout controls = new LinearLayout(this);
         controls.addView(selector, new LinearLayout.LayoutParams(0, -2, 3));
         controls.addView(photo.button, new LinearLayout.LayoutParams(0, -2, 2));
@@ -62,6 +71,7 @@ public final class PhoneViewer extends ComponentActivity {
         status.setTextColor(0xff77e4cf);
         status.setText("Opening phone camera…");
         root.addView(status);
+        root.addView(confidence);
         setContentView(root);
 
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -97,16 +107,19 @@ public final class PhoneViewer extends ComponentActivity {
             if (selected != Mode.NONE) {
                 if (model == null) model = new Yolo(getAssets(), selected == Mode.POSE);
                 if (!active || selected != mode) return;
-                if (!upright.isMutable()) upright = upright.copy(Bitmap.Config.ARGB_8888, true);
-                model.annotate(upright);
+
             }
+            Yolo.Result detection = selected == Mode.NONE ? null : model.detect(upright);
             Bitmap frame = upright;
             pending.set(true);
             runOnUiThread(() -> {
                 pending.set(false);
                 if (!active || selected != mode) return;
-                preview.setImageBitmap(frame);
-                photo.display(frame);
+                if (detection != null) confidence.show(detection);
+                else {
+                    preview.setImageBitmap(frame);
+                    photo.display(frame);
+                }
                 preview.setKeepScreenOn(true);
                 status.setText("Phone camera   ·   " + frame.getWidth() + " × " + frame.getHeight());
             });
@@ -119,6 +132,7 @@ public final class PhoneViewer extends ComponentActivity {
                     status.setText("Cannot read camera frames. Reopen the camera to retry.");
                 } else {
                     mode = Mode.NONE;
+                    confidence.select(mode);
                     selector.setText("Mode: None");
                     Toast.makeText(this, "Inference unavailable. Returning to preview.", Toast.LENGTH_LONG).show();
                 }
