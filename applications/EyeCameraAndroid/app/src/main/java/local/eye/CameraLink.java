@@ -33,6 +33,10 @@ final class CameraLink {
         String header = command("SNAP");
         if (!header.matches("JPEG [0-9]{1,6}")) throw new IOException("Invalid JPEG header");
         int length = Integer.parseInt(header.substring(5));
+        return readJpeg(length);
+    }
+
+    byte[] readJpeg(int length) throws IOException {
         if (length < 4 || length > 512000) throw new IOException("Invalid image length");
         byte[] bytes = new byte[length];
         input.readFully(bytes);

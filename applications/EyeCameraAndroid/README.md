@@ -8,6 +8,8 @@ Select a mode and tap **Take photo** once the desired result appears. The galler
 
 ## Detection modes
 
+For **Hybrid faces**, flash [WiFiWHO](../../firmware/WiFiWHO/README.md) and choose **Open ESP32-EYE → Mode → Hybrid faces → Start**. Green solid boxes are ESP-WHO and blue dashed boxes are Android ML Kit. The app compares one QVGA JPEG at a time. Both models run offline. Regular WiFiCamera firmware supports the other modes.
+
 Tap **Mode** in either live viewer. **None** is the default and skips inference. **Detection** draws labeled boxes. **Pose estimation** draws people and visible joints. Both run locally on the phone with ONNX Runtime. Inference runs before displaying each frame and may lower the frame rate.
 
 On ESP32-EYE, VGA (640 × 480) is the default. QVGA (320 × 240) uses less bandwidth but has less detail. Both are scaled proportionally and padded to 640 × 640 for YOLO26. Boxes and joints are mapped back to the original frame. Confidence cutoffs are 0.25 for boxes and 0.5 for joints.

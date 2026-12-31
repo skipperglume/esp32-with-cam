@@ -21,7 +21,14 @@ public final class Viewer extends Activity {
     private FramePhoto photo;
     private ImageView image;
     private TextView status;
+    private Button resolution;
     private Button start;
+
+    private void selectMode(Mode selected) {
+        mode = selected;
+        resolution.setEnabled(selected != Mode.HYBRID);
+        resolution.setText(selected == Mode.HYBRID || size.equals("QVGA") ? "QVGA 320 × 240" : "VGA 640 × 480");
+    }
     private Button settings;
     private CameraSettings panel;
     private final ConcurrentLinkedQueue<String> commands = new ConcurrentLinkedQueue<>();
@@ -49,7 +56,7 @@ public final class Viewer extends Activity {
         LinearLayout heading = new LinearLayout(this);
         title.setText("ESP32-EYE");
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        inference = Mode.button(this, () -> mode, selected -> mode = selected);
+        inference = Mode.button(this, () -> mode, this::selectMode);
         heading.addView(inference);
         root.addView(heading);
         setup = new UsbSetup(this);
@@ -86,7 +93,7 @@ public final class Viewer extends Activity {
             else stop("Stopped");
         });
         controls.addView(start, new LinearLayout.LayoutParams(0, -2, 1));
-        Button resolution = new Button(this);
+        resolution = new Button(this);
         resolution.setText("VGA 640 × 480");
         resolution.setOnClickListener(v -> {
             size = size.equals("VGA") ? "QVGA" : "VGA";
@@ -121,22 +128,29 @@ public final class Viewer extends Activity {
 
     private void stream(Network network, Socket socket) {
         Yolo model = null;
+        HybridFaces hybrid = null;
         String stage = "Wi-Fi";
         try (Socket connection = socket) {
             network.bindSocket(connection);
             connection.connect(new InetSocketAddress("192.168.4.1", 3333), 5000);
-            connection.setSoTimeout(6000);
+            connection.setSoTimeout(15000);
             connection.setTcpNoDelay(true);
             CameraLink camera = new CameraLink(connection.getInputStream(), connection.getOutputStream());
             stage = "INFO SYSTEM";
-            if (!"WiFiCamera 1".equals(new JSONObject(camera.command(stage)).optString("firmware")))
-                throw new IOException("Expected WiFiCamera 1");
+            String firmware = new JSONObject(camera.command(stage)).getString("firmware");
+            boolean supportsFaces = "WiFiWHO 1".equals(firmware);
+            if (!supportsFaces && !"WiFiCamera 1".equals(firmware))
+                throw new IOException("Expected WiFiCamera or WiFiWHO");
             String active = "";
             long began = SystemClock.elapsedRealtime();
             int count = 0;
             boolean first = true;
             while (current == socket) {
-                String requested = size;
+                Mode selected = mode;
+                boolean compare = selected == Mode.HYBRID;
+                if (compare && !supportsFaces)
+                    throw new IOException("Hybrid faces requires WiFiWHO firmware");
+                String requested = compare ? "QVGA" : size;
                 if (!requested.equals(active)) {
                     stage = "SET SIZE " + requested;
                     if (!requested.equals(new JSONObject(camera.command(stage)).optString("size")))
@@ -165,24 +179,32 @@ public final class Viewer extends Activity {
                     stage = change;
                     camera.command(change);
                 }
-                stage = "SNAP";
-                byte[] jpeg = camera.frame();
+                stage = compare ? "DETECT JPEG" : "SNAP";
+                JSONObject metadata = compare ? new JSONObject(camera.command(stage)) : null;
+                byte[] jpeg = compare ? camera.readJpeg(metadata.getInt("jpeg_bytes")) : camera.frame();
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
                 bounds.inJustDecodeBounds = true;
                 BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, bounds);
                 if (bounds.outWidth < 1 || bounds.outHeight < 1 || bounds.outWidth > 640 || bounds.outHeight > 480)
                     throw new IOException("Unexpected frame dimensions");
-                Mode selected = mode;
                 BitmapFactory.Options decode = new BitmapFactory.Options();
                 decode.inMutable = selected != Mode.NONE;
                 Bitmap frame = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, decode);
                 if (frame == null) throw new IOException("JPEG decode failed");
+                String comparison = "";
                 try {
-                    if (model != null && (selected == Mode.NONE || model.pose != (selected == Mode.POSE))) {
+                    if (hybrid != null && !compare) {
+                        hybrid.close();
+                        hybrid = null;
+                    }
+                    if (model != null && (compare || selected == Mode.NONE || model.pose != (selected == Mode.POSE))) {
                         model.close();
                         model = null;
                     }
-                    if (selected != Mode.NONE) {
+                    if (compare) {
+                        if (hybrid == null) hybrid = new HybridFaces();
+                        comparison = hybrid.annotate(frame, metadata);
+                    } else if (selected != Mode.NONE) {
                         if (model == null) model = new Yolo(getAssets(), selected == Mode.POSE);
                         if (current == socket && mode == selected) model.annotate(frame);
                     }
@@ -190,7 +212,7 @@ public final class Viewer extends Activity {
                     android.util.Log.e("Viewer", "Inference unavailable", error);
                     runOnUiThread(() -> {
                         if (current != socket || mode != selected) return;
-                        mode = Mode.NONE;
+                        selectMode(Mode.NONE);
                         inference.setText("Mode: None");
                         Toast.makeText(this, "Model unavailable. Inference turned off.", Toast.LENGTH_LONG).show();
                     });
@@ -198,7 +220,7 @@ public final class Viewer extends Activity {
                 }
                 double fps = ++count * 1000.0 / Math.max(1, SystemClock.elapsedRealtime() - began);
                 String stats = String.format(Locale.US, "%d × %d   ·   %.1f FPS   ·   %,d bytes",
-                        frame.getWidth(), frame.getHeight(), fps, jpeg.length);
+                        frame.getWidth(), frame.getHeight(), fps, jpeg.length) + comparison;
                 CountDownLatch displayed = new CountDownLatch(1);
                 runOnUiThread(() -> {
                     if (current == socket && mode == selected) {
@@ -214,6 +236,7 @@ public final class Viewer extends Activity {
             String message = stage + " · " + error;
             runOnUiThread(() -> { if (current == socket) stop(message); });
         } finally {
+            if (hybrid != null) hybrid.close();
             if (model != null) {
                 try { model.close(); } catch (Exception ignored) {}
             }

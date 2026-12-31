@@ -20,6 +20,19 @@ public class LinkTest {
             try { camera.frame(); throw new AssertionError(); }
             catch (IOException expected) {}
         }
+        data.reset();
+        sent.reset();
+        String header = "{\"jpeg_bytes\":6,\"count\":0,\"faces\":[]}";
+        for (int i = 0; i < 2; i++) {
+            data.write((header + "\r\n").getBytes("US-ASCII"));
+            data.write(image);
+        }
+        camera = new CameraLink(new ByteArrayInputStream(data.toByteArray()), sent);
+        for (int i = 0; i < 2; i++) {
+            if (!header.equals(camera.command("DETECT JPEG")) ||
+                    !Arrays.equals(image, camera.readJpeg(6))) throw new AssertionError();
+        }
+        if (!sent.toString("US-ASCII").equals("DETECT JPEG\nDETECT JPEG\n")) throw new AssertionError();
         System.out.println("Camera protocol checks passed");
     }
 }

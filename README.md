@@ -1,5 +1,13 @@
 # ESP32-EYE over USB
 
+[WiFiWHO](firmware/WiFiWHO/README.md) compares ESP32 and Android face detection on the same JPEG over Wi-Fi.
+
+[Shared firmware components](firmware/shared/README.md) documents microphone acquisition, audio statistics and build checks.
+
+Try [EyeWHO](firmware/EyeWHO/README.md) for on-device USB face detection and [eye_who.ipynb](eye_who.ipynb) for paired images and results.
+
+Try [EyeSR](firmware/EyeSR/README.md) for offline wake-word recognition on the ESP32-EYE with live serial results.
+
 For direct phone preview without a laptop, see [Eye Camera for Android](applications/EyeCameraAndroid/README.md).
 
 For wireless preview and local object detection or pose, see [WiFiCamera setup](firmware/WiFiCamera/README.md) and [wifi_camera_yolo.ipynb](wifi_camera_yolo.ipynb).
