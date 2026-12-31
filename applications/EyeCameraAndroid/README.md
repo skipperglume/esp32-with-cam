@@ -1,6 +1,14 @@
 # Eye Camera for Android
 
-This native viewer connects directly to the ESP32-EYE over Wi-Fi. It displays one JPEG at a time using the existing WiFiCamera TCP protocol. ESP32 frames stay in memory. This version does not run YOLO or save photos.
+This native viewer connects directly to the ESP32-EYE over Wi-Fi. It displays one JPEG at a time using the existing WiFiCamera TCP protocol. ESP32 frames stay in memory. The viewer does not save photos.
+
+## Detection modes
+
+Tap **Mode** in the ESP32 viewer. **None** is the default and skips inference. **Detection** draws labeled boxes. **Pose estimation** draws people and visible joints. Both run locally on the phone with ONNX Runtime. Inference runs before displaying each frame and may lower the frame rate.
+
+VGA (640 × 480) is the default. QVGA (320 × 240) uses less bandwidth but has less detail. Both are scaled proportionally and padded to 640 × 640 for YOLO26. Boxes and joints are mapped back to the original frame. Confidence cutoffs are 0.25 for boxes and 0.5 for joints.
+
+The exported models and class labels are included in app/src/main/assets. To regenerate from the repository's models/yolo checkpoints, run export_models.py with the project's Python environment plus onnx and onnxruntime. The script tests both exports using the Ultralytics bus sample.
 
 ## Test the phone camera
 
@@ -8,7 +16,17 @@ Choose **Open phone camera** without connecting the ESP32. The app checks for ca
 
 The app requests a full-size photo using a temporary URI grant. It keeps one temporary file in its private cache and replaces it on the next attempt. It does not publish to the gallery. The camera app controls the capture itself. This checks still capture. It does not test continuous CameraX access.
 
-## Connect to ESP32-EYE
+## Adjust the live image
+
+After starting the ESP32 stream, tap **Settings**. Scroll below the preview and release a slider to send its value. Switch off auto exposure or auto gain to enable its manual slider. Lower JPEG quality numbers give higher image quality. Tap **Done** to expand the preview. The app reads current sensor values on connection.
+
+## Set up Wi-Fi over USB
+
+Connect the powered WiFiCamera board to a USB host capable phone with an OTG data cable. In **Open ESP32-EYE**, tap **Connect USB** and grant access. The app sends lowercase **i** at 115200 baud. **Copy password** puts the password on the clipboard without closing the dialog.
+
+Choose **Connect Wi-Fi**. On Android 11 and newer, approve saving the network. On older phones, copy the password first and select the printed network in Wi-Fi settings. If Android does not switch automatically, select the network manually. Disconnect the laptop from the board first. Keep the board powered, accept the no-internet connection, close the dialog and tap **Start**.
+
+## Connect to ESP32-EYE manually
 
 1. Install the app on Android 8 or later. Power the board with [WiFiCamera firmware](../../firmware/WiFiCamera/README.md). Press **i** in the serial monitor at 115200 baud to read its Wi-Fi credentials.
 2. Stop the laptop notebook and **disconnect the laptop from ESP32-EYE Wi-Fi**. The access point allows one station. Disable auto-connect for that network on the laptop if it keeps reconnecting.

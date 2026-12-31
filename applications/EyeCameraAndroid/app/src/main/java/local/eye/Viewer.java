@@ -10,13 +10,21 @@ import android.widget.*;
 import java.io.IOException;
 import java.net.*;
 import java.util.Locale;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import org.json.JSONObject;
 
 public final class Viewer extends Activity {
+    private UsbSetup setup;
+    private enum Mode { NONE, POSE, DETECTION }
+    private volatile Mode mode = Mode.NONE;
+    private Button inference;
     private ImageView image;
     private TextView status;
     private Button start;
+    private Button settings;
+    private CameraSettings panel;
+    private final ConcurrentLinkedQueue<String> commands = new ConcurrentLinkedQueue<>();
     private volatile Socket current;
     private volatile String size = "VGA";
 
@@ -35,15 +43,42 @@ public final class Viewer extends Activity {
             return insets;
         });
         TextView title = new TextView(this);
-        title.setText("ESP32-EYE   /   Wi-Fi camera");
         title.setTextSize(20);
         title.setTextColor(0xff77e4cf);
-        root.addView(title);
+        LinearLayout heading = new LinearLayout(this);
+        title.setText("ESP32-EYE");
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        inference = new Button(this);
+        inference.setText("Mode: None");
+        String[] choices = {"None", "Pose estimation", "Detection"};
+        inference.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Detection mode")
+                .setSingleChoiceItems(choices, mode.ordinal(), (dialog, index) -> {
+                    mode = Mode.values()[index];
+                    inference.setText("Mode: " + choices[index]);
+                    dialog.dismiss();
+                }).show());
+        heading.addView(inference);
+        root.addView(heading);
+        setup = new UsbSetup(this);
+        Button usb = new Button(this);
+        usb.setText("Connect USB");
+        usb.setOnClickListener(v -> setup.connect());
+        LinearLayout tools = new LinearLayout(this);
+        tools.addView(usb, new LinearLayout.LayoutParams(0, -2, 1));
+        settings = new Button(this);
+        settings.setText("Settings");
+        settings.setEnabled(false);
+        settings.setOnClickListener(v -> showSettings(!panel.isShown()));
+        tools.addView(settings, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(tools);
         image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setBackgroundColor(Color.BLACK);
         image.setContentDescription("Camera preview");
         root.addView(image, new LinearLayout.LayoutParams(-1, 0, 1));
+        panel = new CameraSettings(this, commands);
+        root.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1));
         status = new TextView(this);
         status.setText("Join ESP32-EYE Wi-Fi, then tap Start.");
         status.setPadding(0, dp(8), 0, dp(8));
@@ -69,6 +104,11 @@ public final class Viewer extends Activity {
         setContentView(root);
     }
 
+    private void showSettings(boolean visible) {
+        panel.setVisibility(visible ? android.view.View.VISIBLE : android.view.View.GONE);
+        settings.setText(visible ? "Done" : "Settings");
+    }
+
     private void connect() {
         ConnectivityManager manager = getSystemService(ConnectivityManager.class);
         // Prefer the Wi-Fi network even if Android uses cellular data for internet.
@@ -87,6 +127,7 @@ public final class Viewer extends Activity {
     }
 
     private void stream(Network network, Socket socket) {
+        Yolo model = null;
         String stage = "Wi-Fi";
         try (Socket connection = socket) {
             network.bindSocket(connection);
@@ -100,6 +141,7 @@ public final class Viewer extends Activity {
             String active = "";
             long began = SystemClock.elapsedRealtime();
             int count = 0;
+            boolean first = true;
             while (current == socket) {
                 String requested = size;
                 if (!requested.equals(active)) {
@@ -108,6 +150,28 @@ public final class Viewer extends Activity {
                         throw new IOException("Resolution change failed");
                     active = requested;
                 }
+                if (first) {
+                    first = false;
+                    stage = "INFO CAMERA";
+                    JSONObject state = new JSONObject(camera.command(stage));
+                    runOnUiThread(() -> {
+                        if (current != socket) return;
+                        try {
+                            panel.populate(state);
+                            settings.setEnabled(true);
+                        } catch (org.json.JSONException error) {
+                            Toast.makeText(this, "Incomplete camera settings", Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+                String change;
+                synchronized (commands) {
+                    change = current == socket ? commands.poll() : null;
+                }
+                if (change != null) {
+                    stage = change;
+                    camera.command(change);
+                }
                 stage = "SNAP";
                 byte[] jpeg = camera.frame();
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -115,14 +179,36 @@ public final class Viewer extends Activity {
                 BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, bounds);
                 if (bounds.outWidth < 1 || bounds.outHeight < 1 || bounds.outWidth > 640 || bounds.outHeight > 480)
                     throw new IOException("Unexpected frame dimensions");
-                Bitmap frame = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                Mode selected = mode;
+                BitmapFactory.Options decode = new BitmapFactory.Options();
+                decode.inMutable = selected != Mode.NONE;
+                Bitmap frame = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, decode);
                 if (frame == null) throw new IOException("JPEG decode failed");
+                try {
+                    if (model != null && (selected == Mode.NONE || model.pose != (selected == Mode.POSE))) {
+                        model.close();
+                        model = null;
+                    }
+                    if (selected != Mode.NONE) {
+                        if (model == null) model = new Yolo(getAssets(), selected == Mode.POSE);
+                        if (current == socket && mode == selected) model.annotate(frame);
+                    }
+                } catch (Exception | LinkageError error) {
+                    android.util.Log.e("Viewer", "Inference unavailable", error);
+                    runOnUiThread(() -> {
+                        if (current != socket || mode != selected) return;
+                        mode = Mode.NONE;
+                        inference.setText("Mode: None");
+                        Toast.makeText(this, "Model unavailable. Inference turned off.", Toast.LENGTH_LONG).show();
+                    });
+                    continue;
+                }
                 double fps = ++count * 1000.0 / Math.max(1, SystemClock.elapsedRealtime() - began);
                 String stats = String.format(Locale.US, "%d × %d   ·   %.1f FPS   ·   %,d bytes",
                         frame.getWidth(), frame.getHeight(), fps, jpeg.length);
                 CountDownLatch displayed = new CountDownLatch(1);
                 runOnUiThread(() -> {
-                    if (current == socket) {
+                    if (current == socket && mode == selected) {
                         image.setImageBitmap(frame);
                         status.setText(stats);
                     }
@@ -133,18 +219,32 @@ public final class Viewer extends Activity {
         } catch (Exception error) {
             String message = stage + " · " + error;
             runOnUiThread(() -> { if (current == socket) stop(message); });
+        } finally {
+            if (model != null) {
+                try { model.close(); } catch (Exception ignored) {}
+            }
         }
     }
 
     private void stop(String message) {
         Socket socket = current;
-        current = null;
+        synchronized (commands) {
+            current = null;
+            commands.clear();
+        }
+        showSettings(false);
+        settings.setEnabled(false);
         if (socket != null) {
             try { socket.close(); } catch (IOException ignored) {}
         }
         image.setKeepScreenOn(false);
         start.setText("Start");
         status.setText(message);
+    }
+
+    @Override protected void onDestroy() {
+        setup.close();
+        super.onDestroy();
     }
 
     @Override protected void onStop() {

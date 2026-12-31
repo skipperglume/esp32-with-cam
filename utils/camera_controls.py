@@ -28,8 +28,8 @@ class CameraControls:
 
         group("1. Image settings")
         add("size", w.Dropdown(description="Resolution", options={
-            "QVGA (320 × 240 pixels)": "QVGA", "VGA (640 × 480 pixels)": "VGA",
-            "UXGA (1600 × 1200 → VGA)": "UXGA"}))
+            "QVGA (320 x 240 pixels)": "QVGA", "VGA (640 x 480 pixels)": "VGA",
+            "UXGA (1600 x 1200 → VGA)": "UXGA"}))
         slider("quality", "JPEG quality", 10, 40, 16)
         slider("brightness", "Brightness", -2, 2)
         slider("contrast", "Contrast", -2, 2)
@@ -53,7 +53,7 @@ class CameraControls:
 
         group("5. Notebook zoom and pan")
         add("zoom", w.ToggleButtons(description="Zoom", options={
-            "1×": 1.0, "2×": 2.0, "2.5×": 2.5, "4×": 4.0}))
+            "1x": 1.0, "2x": 2.0, "2.5x": 2.5, "4x": 4.0}))
         slider("pan_x", "Left ↔ right", -100, 100)
         slider("pan_y", "Up ↔ down", -100, 100)
         reset_view = w.Button(description="Reset view")
@@ -99,7 +99,7 @@ class CameraControls:
     def path(self):
         name = self.name.value.strip()
         if not re.fullmatch(r"[\w -]{1,64}", name):
-            raise ValueError("Use 1–64 letters, digits, spaces, underscores or hyphens.")
+            raise ValueError("Use 1-64 letters, digits, spaces, underscores or hyphens.")
         return self.directory / (name + ".json")
 
     def apply(self, values):
