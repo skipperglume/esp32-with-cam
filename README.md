@@ -216,3 +216,13 @@ Restart the notebook kernel after switching builds. Run the imports, weights and
 ### Browse yoga photos
 
 Run [yolo_pose.ipynb](yolo_pose.ipynb) with the same environment. The **Image** slider selects one file from `yolo_image_tests/`. Toggle the skeleton and boxes or adjust the person confidence threshold. YOLO26n-pose weights are cached in `models/yolo/`. The notebook uses the GPU when available and falls back to CPU.
+
+
+
+
+### 3D cases:
+
+
+https://www.printables.com/model/1693346-esp-eye-case
+
+https://github.com/cloofsiu/c9-omni-r2/blob/main/cad/C9-Omni-R2-Enclosure-Rev8.1.step
