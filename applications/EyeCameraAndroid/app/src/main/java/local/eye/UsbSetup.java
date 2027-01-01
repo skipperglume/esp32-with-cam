@@ -14,18 +14,27 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import android.widget.Button;
 
 final class UsbSetup {
     private static final String ACTION = "local.eye.USB_PERMISSION";
-    private static final Pattern INFO = Pattern.compile(
-            "SSID: (ESP32-EYE-[!-~]{1,22})\\r?\\nPassword: ([ -~]{8,63})\\r?\\nCamera: (192\\.168\\.4\\.1:3333)\\r?\\n");
     private final Activity activity;
     private final UsbManager manager;
     private UsbSerialDriver pending;
     private Thread reader;
     private AlertDialog progress;
+
+    private AlertDialog details, confirm;
+    private UsbDevice attached;
+    private final BroadcastReceiver detach = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            if (device != null && device.equals(attached)) {
+                close();
+                message("USB disconnected. Reconnect and read the current password.");
+            }
+        }
+    };
 
     UsbSetup(Activity activity) {
         this.activity = activity;
@@ -81,6 +90,10 @@ final class UsbSetup {
     };
 
     void close() {
+        if (attached != null) activity.unregisterReceiver(detach);
+        attached = null;
+        if (confirm != null) confirm.dismiss();
+        if (details != null) details.dismiss();
         if (pending != null) activity.unregisterReceiver(permission);
         pending = null;
         if (reader != null) reader.interrupt();
@@ -89,29 +102,40 @@ final class UsbSetup {
     }
 
     private void read(UsbSerialDriver driver) {
-        progress = new AlertDialog.Builder(activity).setMessage("Reading ESP32-EYE Wi-Fi details…")
+        close();
+        attached = driver.getDevice();
+        activity.registerReceiver(detach, new IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED));
+        exchange(driver, null);
+    }
+
+    private void exchange(UsbSerialDriver driver, UsbCredentials previous) {
+        progress = new AlertDialog.Builder(activity).setMessage(previous == null
+                ? "Reading ESP32-EYE Wi-Fi details…" : "Changing password and waiting for restart…")
                 .setOnCancelListener(dialog -> close()).show();
         reader = new Thread(() -> {
             Thread task = Thread.currentThread();
-            Matcher info = null;
+            UsbCredentials info = null;
             try {
-                info = query(driver);
+                info = query(driver, previous);
             } catch (IOException | RuntimeException ignored) {
                 // A detached device can fail during open, configuration or transfer.
             }
-            Matcher result = info;
+            UsbCredentials result = info;
             activity.runOnUiThread(() -> {
                 if (reader != task) return;
                 reader = null;
                 progress.dismiss();
-                if (result == null) message("No camera details. Check USB power and WiFiCamera firmware, then retry.");
-                else show(result.group(1), result.group(2), result.group(3));
+                if (result == null || !manager.hasPermission(driver.getDevice())) {
+                    close();
+                    message(previous == null ? "No camera details. Check USB power and firmware."
+                            : "Change unconfirmed. Tap Connect USB to read the current password.");
+                } else show(driver, result, previous != null);
             });
         }, "eye-usb");
         reader.start();
     }
 
-    private Matcher query(UsbSerialDriver driver) throws IOException {
+    private UsbCredentials query(UsbSerialDriver driver, UsbCredentials previous) throws IOException {
         UsbDeviceConnection connection = manager.openDevice(driver.getDevice());
         if (connection == null) return null;
         UsbSerialPort port = driver.getPorts().get(0);
@@ -122,6 +146,7 @@ final class UsbSetup {
             StringBuilder reply = new StringBuilder();
             long deadline = SystemClock.elapsedRealtime() + 12000;
             long next = 0;
+            boolean sent = false;
             while (!Thread.currentThread().isInterrupted() && SystemClock.elapsedRealtime() < deadline) {
                 if (SystemClock.elapsedRealtime() >= next) {
                     port.write(new byte[]{'i'}, 500);
@@ -130,8 +155,19 @@ final class UsbSetup {
                 int count = port.read(buffer, 300);
                 if (count <= 0) continue;
                 reply.append(new String(buffer, 0, count, StandardCharsets.US_ASCII));
-                Matcher match = INFO.matcher(reply);
-                if (match.find()) return match;
+                if (reply.indexOf("ERR USB ROTATE") >= 0) return null;
+                UsbCredentials info = UsbCredentials.find(reply, sent ? previous : null);
+                if (info != null) {
+                    if (previous == null || sent) return info;
+                    if (!info.canRotate || !previous.ssid.equals(info.ssid)
+                            || !previous.password.equals(info.password)
+                            || Thread.currentThread().isInterrupted()) return null;
+                    port.write("ROTATE WIFI\n".getBytes(StandardCharsets.US_ASCII), 500);
+                    sent = true;
+                    reply.setLength(0);
+                    next = SystemClock.elapsedRealtime() + 2000;
+                    deadline = next + 15000;
+                }
                 if (reply.length() > 2048) reply.delete(0, reply.length() - 512);
             }
             return null;
@@ -141,14 +177,38 @@ final class UsbSetup {
         }
     }
 
-    private void show(String ssid, String password, String address) {
-        AlertDialog details = new AlertDialog.Builder(activity)
+    private void show(UsbSerialDriver driver, UsbCredentials info, boolean changed) {
+        String ssid = info.ssid, password = info.password, address = info.address;
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        if (info.canRotate) {
+            Button rotate = new Button(activity);
+            rotate.setText("Generate new Wi-Fi password");
+            builder.setView(rotate);
+            rotate.setOnClickListener(v -> {
+                confirm = new AlertDialog.Builder(activity)
+                        .setTitle("Change camera password?")
+                        .setMessage("The ESP32 will restart and disconnect all devices. The network name stays the same.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Change password", (dialog, which) -> {
+                            if (!driver.getDevice().equals(attached)) return;
+                            details.dismiss();
+                            exchange(driver, info);
+                        }).show();
+            });
+        }
+        details = builder
                 .setTitle(ssid)
-                .setMessage("Password\n" + password + "\n\nCamera  " + address
+                .setMessage((changed ? "Password changed. Forget the old network in Wi-Fi settings if needed.\n\n" : "") + "Password\n" + password + "\n\nCamera  " + address
                         + "\n\nDisconnect other devices from this network. Stay connected without internet, then tap Start.")
                 .setNeutralButton("Copy password", null)
                 .setNegativeButton("Close", null)
                 .setPositiveButton("Connect Wi-Fi", null).show();
+        details.setOnDismissListener(dialog -> {
+            if (dialog == details && reader == null && attached != null) {
+                activity.unregisterReceiver(detach);
+                attached = null;
+            }
+        });
         details.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
             ClipData clip = ClipData.newPlainText("ESP32-EYE password", password);
             PersistableBundle extras = new PersistableBundle();

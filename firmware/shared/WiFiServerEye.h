@@ -17,8 +17,44 @@ char password[17];
 uint32_t lastInput;
 
 void printConnection() {
-  Serial.printf("SSID: %s\nPassword: %s\nCamera: %s:3333\n",
+  Serial.printf("USB ROTATE 1\nSSID: %s\nPassword: %s\nCamera: %s:3333\n",
                 network.c_str(), password, WiFi.softAPIP().toString().c_str());
+}
+
+bool saveNewPassword(Preferences &prefs, char (&value)[17]) {
+  const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  for (int i = 0; i < 16; ++i) value[i] = alphabet[esp_random() & 31];
+  value[16] = 0;
+  return prefs.putString("password", value) == 16;
+}
+
+// Serial only. The TCP command parser never calls this handler.
+void handleUsb() {
+  static const char command[] = "ROTATE WIFI\n";
+  static size_t pos = 0;
+  static uint32_t last = 0;
+  if (!Serial.available()) return;
+  int ch = Serial.read();
+  if (millis() - last > 1000) pos = 0;
+  last = millis();
+  if (ch == 'i') printConnection();
+  if (ch != command[pos]) {
+    pos = 0;
+    return;
+  }
+  if (++pos != sizeof(command) - 1) return;
+  pos = 0;
+  Preferences prefs;
+  char next[17];
+  bool saved = prefs.begin("wifi-camera", false) && saveNewPassword(prefs, next);
+  prefs.end();
+  if (!saved) {
+    Serial.println("ERR USB ROTATE");
+    return;
+  }
+  // Start the AP with the persisted password before reporting new details.
+  Serial.flush();
+  ESP.restart();
 }
 
 void setup() {
@@ -45,9 +81,7 @@ void setup() {
     for (;;) delay(1000);
   }
   if (prefs.getString("password", password, sizeof(password)) == 0) {
-    const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    for (int i = 0; i < 16; ++i) password[i] = alphabet[esp_random() & 31];
-    if (prefs.putString("password", password) != 16) {
+    if (!saveNewPassword(prefs, password)) {
       Serial.println("ERR cannot save Wi-Fi password");
       for (;;) delay(1000);
     }
@@ -62,7 +96,7 @@ void setup() {
 }
 
 void loop() {
-  if (Serial.available() && Serial.read() == 'i') printConnection();
+  handleUsb();
   if (client.fd() < 0) {
     client = server.available();
     if (!client) { delay(5); return; }

@@ -44,7 +44,9 @@ After starting the ESP32 stream, tap **Settings**. Scroll below the preview and 
 
 ## Set up Wi-Fi over USB
 
-Connect the powered WiFiCamera board to a USB host capable phone with an OTG data cable. In **Open ESP32-EYE**, tap **Connect USB** and grant access. The app sends lowercase **i** at 115200 baud. **Copy password** puts the password on the clipboard without closing the dialog.
+Connect the powered WiFiCamera or WiFiWHO board to a USB host capable phone with an OTG data cable. In **Open ESP32-EYE**, tap **Connect USB** and grant access. The app sends lowercase **i** at 115200 baud. **Copy password** puts the password on the clipboard without closing the dialog.
+
+With updated firmware, **Generate new Wi-Fi password** appears in the USB details dialog. Confirm once and keep USB attached. The app sends `ROTATE WIFI` followed by LF over serial only. The board saves a new random password and restarts, disconnecting Wi-Fi clients. The SSID stays the same. The app checks for a changed password on the same SSID. If interrupted, use **Connect USB** again to read the current password. If Android still uses the old password, forget the saved network before reconnecting. Older firmware supports reading credentials only.
 
 Choose **Connect Wi-Fi**. On Android 11 and newer, approve saving the network. On older phones, copy the password first and select the printed network in Wi-Fi settings. If Android does not switch automatically, select the network manually. Disconnect the laptop from the board first. Keep the board powered, accept the no-internet connection, close the dialog and tap **Start**.
 
