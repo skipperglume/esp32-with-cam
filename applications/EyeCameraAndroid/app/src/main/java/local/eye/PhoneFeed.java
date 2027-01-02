@@ -30,7 +30,8 @@ final class PhoneFeed implements androidx.lifecycle.DefaultLifecycleObserver {
     private final ImageAnalysis analysis = new ImageAnalysis.Builder()
             .setResolutionSelector(new ResolutionSelector.Builder()
                     .setResolutionStrategy(new ResolutionStrategy(new Size(640, 480),
-                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
+                            ResolutionStrategy.FALLBACK_RULE_NONE)).build())
+            .setOutputImageRotationEnabled(false)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build();
     private ImageView preview;
@@ -85,6 +86,9 @@ final class PhoneFeed implements androidx.lifecycle.DefaultLifecycleObserver {
                         ? CameraSelector.DEFAULT_BACK_CAMERA : CameraSelector.DEFAULT_FRONT_CAMERA;
                 analysis.setAnalyzer(worker, this::process);
                 cameras.bindToLifecycle(host, lens, analysis);
+            } catch (IllegalArgumentException unsupported) {
+                status.setText("CameraX cannot open this camera at 640 × 480.");
+                selector.setEnabled(false);
             } catch (Exception error) {
                 status.setText("Unable to open the phone camera.");
                 selector.setEnabled(false);
@@ -96,10 +100,8 @@ final class PhoneFeed implements androidx.lifecycle.DefaultLifecycleObserver {
         Mode selected = mode;
         try (ImageProxy image = proxy) {
             if (!active || pending.get()) return;
-            Bitmap raw = image.toBitmap();
-            Matrix rotation = new Matrix();
-            rotation.setRotate(image.getImageInfo().getRotationDegrees());
-            Bitmap upright = Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), rotation, true);
+            // Keep the sensor buffer orientation for preview, inference and saving.
+            Bitmap frame = image.toBitmap();
             if (model != null && (selected == Mode.NONE || model.pose != (selected == Mode.POSE)))
                 releaseModel();
             if (selected != Mode.NONE) {
@@ -107,8 +109,7 @@ final class PhoneFeed implements androidx.lifecycle.DefaultLifecycleObserver {
                 if (!active || selected != mode) return;
 
             }
-            Yolo.Result detection = selected == Mode.NONE ? null : model.detect(upright);
-            Bitmap frame = upright;
+            Yolo.Result detection = selected == Mode.NONE ? null : model.detect(frame);
             pending.set(true);
             host.runOnUiThread(() -> {
                 pending.set(false);
@@ -156,10 +157,6 @@ final class PhoneFeed implements androidx.lifecycle.DefaultLifecycleObserver {
 
     void save(Bundle state) {
         state.putString("mode", mode.name());
-    }
-
-    void rotate(int rotation) {
-        analysis.setTargetRotation(rotation);
     }
 
     @Override public void onStart(androidx.lifecycle.LifecycleOwner owner) {

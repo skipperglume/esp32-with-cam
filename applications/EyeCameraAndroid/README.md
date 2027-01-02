@@ -36,7 +36,7 @@ The exported models and class labels are included in app/src/main/assets. To reg
 
 ## Live phone camera
 
-Choose **Open phone camera** and allow camera access. The live preview uses the back camera when available, otherwise the front camera. CameraX requests 640 × 480 and selects a supported size. The viewer rotates frames before inference and shows the actual dimensions below the preview. Tap **Mode** to change models. No ESP32 connection is needed.
+Choose **Open phone camera** and allow camera access. The live preview uses the back camera when available, otherwise the front camera. Both phone-only and dual mode require native 640 × 480 CameraX frames. Preview, inference and saved frames keep the sensor orientation, so the image may appear sideways in portrait. Rotating the screen changes the layout only. If VGA is unavailable the phone feed reports an error. Tap **Mode** to change models. No ESP32 connection is needed.
 
 ## Test a still photo
 

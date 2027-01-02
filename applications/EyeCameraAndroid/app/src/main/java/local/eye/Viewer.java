@@ -291,7 +291,6 @@ public final class Viewer extends ComponentActivity {
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
         arrange(config);
-        if (phone != null) phone.rotate(getWindowManager().getDefaultDisplay().getRotation());
     }
 
     private void arrange(android.content.res.Configuration config) {
