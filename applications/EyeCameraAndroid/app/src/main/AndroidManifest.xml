@@ -8,7 +8,7 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
     <queries><intent><action android:name="android.media.action.IMAGE_CAPTURE"/></intent></queries>
-    <application android:label="Eye Camera" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
+    <application android:icon="@mipmap/ic_launcher" android:label="Eye Camera" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
         <provider android:name=".PhotoProvider" android:authorities="local.eye.photos" android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".PhoneViewer" android:exported="false"/>
         <activity android:name=".Viewer" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>

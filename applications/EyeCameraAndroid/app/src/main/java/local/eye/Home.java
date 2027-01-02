@@ -35,14 +35,14 @@ public final class Home extends Activity {
         title.setTextColor(0xff77e4cf);
         title.setTextSize(21);
         root.addView(title);
-        Button live = new Button(this);
-        live.setText("Open phone camera");
-        live.setOnClickListener(v -> openPhone(42));
-        root.addView(live);
         phone = new Button(this);
         phone.setText("Take test photo");
         phone.setOnClickListener(v -> openPhone(43));
         root.addView(phone);
+        Button live = new Button(this);
+        live.setText("Open phone camera");
+        live.setOnClickListener(v -> openPhone(42));
+        root.addView(live);
         Button esp = new Button(this);
         esp.setText("Open ESP32-EYE");
         esp.setOnClickListener(v -> startActivity(new Intent(this, Viewer.class)));
