@@ -1,6 +1,6 @@
 package local.eye;
 
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
 import android.graphics.*;
 import android.net.*;
 import android.os.Bundle;
@@ -14,7 +14,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import org.json.JSONObject;
 
-public final class Viewer extends Activity {
+public final class Viewer extends ComponentActivity {
+    static final String DUAL = "local.eye.DUAL";
+    private PhoneFeed phone;
+    private LinearLayout espPane;
+    private android.app.AlertDialog settingsDialog;
     private LinearLayout root, heading, tools;
     private HorizontalScrollView bar, strip;
     private UsbSetup setup;
@@ -173,7 +177,9 @@ public final class Viewer extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        photo = new FramePhoto(this);
+        boolean dual = getIntent().getBooleanExtra(DUAL, false);
+        photo = new FramePhoto(this, dual);
+        if (dual) phone = new PhoneFeed(this, state, photo, true);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff0c151c);
@@ -188,21 +194,21 @@ public final class Viewer extends Activity {
         heading = new LinearLayout(this);
         title.setText("ESP32-EYE");
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        inference = Mode.button(this, () -> mode, this::selectMode);
-        heading.addView(inference);
+        inference = Mode.button(this, true, () -> mode, this::selectMode);
+        if (!dual) heading.addView(inference);
 
         setup = new UsbSetup(this);
         Button usb = new Button(this);
         usb.setText("Connect USB");
         usb.setOnClickListener(v -> setup.connect());
         tools = new LinearLayout(this);
-        tools.addView(usb, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!dual) tools.addView(usb, new LinearLayout.LayoutParams(0, -2, 1));
         settings = new Button(this);
         settings.setText("Settings");
         settings.setEnabled(false);
         settings.setOnClickListener(v -> showSettings(!panel.isShown()));
-        tools.addView(settings, new LinearLayout.LayoutParams(0, -2, 1));
-        tools.addView(photo.button, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!dual) tools.addView(settings, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!dual) tools.addView(photo.button, new LinearLayout.LayoutParams(0, -2, 1));
 
         image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -224,7 +230,7 @@ public final class Viewer extends Activity {
             if (current == null) connect();
             else stop("Stopped");
         });
-        controls.addView(start);
+        if (!dual) controls.addView(start);
         resolution = new Button(this);
         resolution.setText("VGA 640 × 480");
         resolution.setTextSize(12);
@@ -248,16 +254,57 @@ public final class Viewer extends Activity {
         bar.addView(controls);
 
         addHybridControls();
+        if (dual) {
+            espPane = new LinearLayout(this);
+            espPane.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout actions = new LinearLayout(this);
+            for (Button button : new Button[]{inference, settings, start}) {
+                button.setTextSize(12);
+                button.setMinWidth(0);
+                button.setMinimumWidth(0);
+                button.setPadding(dp(3), 0, dp(3), 0);
+                actions.addView(button, new LinearLayout.LayoutParams(0, -2,
+                        button == inference ? 1.6f : 1f));
+            }
+            espPane.addView(actions);
+            espPane.addView(image, new LinearLayout.LayoutParams(-1, 0, 1));
+            status.setPadding(0, 0, 0, 0);
+            status.setMaxLines(2);
+            espPane.addView(status);
+            espPane.addView(yoloConfidence);
+            espPane.addView(confidenceRow);
+            espPane.addView(strip);
+            controls.addView(usb, new LinearLayout.LayoutParams(-2, -2));
+            settingsDialog = new android.app.AlertDialog.Builder(this)
+                    .setTitle("ESP32-EYE settings")
+                    .setView(panel)
+                    .setPositiveButton("Done", null).create();
+            panel.setVisibility(android.view.View.VISIBLE);
+            settings.setOnClickListener(v -> settingsDialog.show());
+            espPane.addView(bar);
+        }
         arrange(getResources().getConfiguration());
         setContentView(root);
+        if (dual && !isFinishing()) connect();
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
         arrange(config);
+        if (phone != null) phone.rotate(getWindowManager().getDefaultDisplay().getRotation());
     }
 
     private void arrange(android.content.res.Configuration config) {
+        if (phone != null) {
+            boolean landscape = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            root.removeAllViews();
+            root.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            for (LinearLayout pane : new LinearLayout[]{phone.root, espPane}) {
+                root.addView(pane, landscape ? new LinearLayout.LayoutParams(0, -1, 1)
+                        : new LinearLayout.LayoutParams(-1, 0, 1));
+            }
+            return;
+        }
         for (android.view.View v : new android.view.View[]{heading, tools, image, panel, status, bar, strip, confidenceRow, yoloConfidence}) {
             if (v.getParent() != null) ((android.view.ViewGroup)v.getParent()).removeView(v);
         }
@@ -436,7 +483,7 @@ public final class Viewer extends Activity {
                         json.setEnabled(result != null);
                         pause.setEnabled(true);
                         next.setEnabled(playback.paused());
-                        status.setText(stats);
+                        status.setText(phone == null ? stats : "ESP32  ·  " + stats);
                         if (yolo != null) yoloConfidence.show(yolo);
                         else if (result == null) {
                             image.setImageBitmap(frame);
@@ -489,7 +536,11 @@ public final class Viewer extends Activity {
         setPaused(false);
         pause.setEnabled(false);
         auto.setChecked(false);
-        showSettings(false);
+        if (phone == null) showSettings(false);
+        else {
+            settingsDialog.dismiss();
+            photo.display(null);
+        }
         settings.setEnabled(false);
         if (socket != null) {
             try { socket.close(); } catch (IOException ignored) {}
@@ -497,6 +548,11 @@ public final class Viewer extends Activity {
         image.setKeepScreenOn(false);
         start.setText("Start");
         status.setText(message);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        if (phone != null) phone.save(state);
+        super.onSaveInstanceState(state);
     }
 
     @Override protected void onDestroy() {

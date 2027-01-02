@@ -47,6 +47,10 @@ public final class Home extends Activity {
         esp.setText("Open ESP32-EYE");
         esp.setOnClickListener(v -> startActivity(new Intent(this, Viewer.class)));
         root.addView(esp);
+        Button both = new Button(this);
+        both.setText("Open both cameras");
+        both.setOnClickListener(v -> openPhone(44));
+        root.addView(both);
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
         root.addView(status);
@@ -60,6 +64,7 @@ public final class Home extends Activity {
         boolean hardware = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
         boolean available = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).resolveActivity(pm) != null;
         live.setEnabled(hardware);
+        both.setEnabled(hardware);
         phone.setEnabled(hardware && available);
         status.setText(!hardware ? "No camera hardware reported." : !available
                 ? "Camera detected, but no camera app is available."
@@ -70,6 +75,8 @@ public final class Home extends Activity {
     private void openPhone(int request) {
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.CAMERA}, request);
+        } else if (request == 44) {
+            startActivity(new Intent(this, Viewer.class).putExtra(Viewer.DUAL, true));
         } else if (request == 42) {
             startActivity(new Intent(this, PhoneViewer.class));
         } else {
@@ -79,7 +86,7 @@ public final class Home extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        if (request != 42 && request != 43) return;
+        if (request != 42 && request != 43 && request != 44) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) openPhone(request);
         else status.setText("Allow camera access in app settings to use the phone camera.");
     }

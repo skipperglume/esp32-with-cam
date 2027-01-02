@@ -23,14 +23,23 @@ final class FramePhoto {
     private Bitmap displayed;
     private Bitmap pending;
 
+    private final boolean dual;
+    private Bitmap phone, pendingPhone;
+
     FramePhoto(Activity activity) {
+        this(activity, false);
+    }
+
+    FramePhoto(Activity activity, boolean dual) {
+        this.dual = dual;
         this.activity = activity;
         button = new Button(activity);
-        button.setText("Take photo");
+        button.setText(dual ? "Take both photos" : "Take photo");
         button.setEnabled(false);
         button.setOnClickListener(v -> {
             // Each preview frame is a new bitmap. Keep this one through permission and encoding.
             pending = displayed;
+            pendingPhone = phone;
             button.setEnabled(false);
             if (Build.VERSION.SDK_INT < 29 && activity.checkSelfPermission(
                     Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
@@ -41,7 +50,16 @@ final class FramePhoto {
 
     void display(Bitmap frame) {
         displayed = frame;
-        button.setEnabled(frame != null && pending == null);
+        update();
+    }
+
+    void displayPhone(Bitmap frame) {
+        phone = frame;
+        update();
+    }
+
+    private void update() {
+        button.setEnabled(displayed != null && (!dual || phone != null) && pending == null);
     }
 
     void permissionResult(int request, int[] grants) {
@@ -52,10 +70,13 @@ final class FramePhoto {
 
     private void save() {
         Bitmap frame = pending;
+        Bitmap other = pendingPhone;
+        long stamp = System.currentTimeMillis();
         new Thread(() -> {
             try {
-                write(activity.getContentResolver(), frame);
-                activity.runOnUiThread(() -> finish("Photo saved to " + DIRECTORY));
+                write(activity.getContentResolver(), frame, stamp, dual ? "_ESP32" : "");
+                if (other != null) write(activity.getContentResolver(), other, stamp, "_Phone");
+                activity.runOnUiThread(() -> finish((dual ? "Both photos saved to " : "Photo saved to ") + DIRECTORY));
             } catch (IOException | RuntimeException error) {
                 android.util.Log.e("FramePhoto", "Cannot save photo", error);
                 activity.runOnUiThread(() -> finish("Could not save photo. Check available storage."));
@@ -65,12 +86,13 @@ final class FramePhoto {
 
     private void finish(String message) {
         pending = null;
-        button.setEnabled(displayed != null);
+        pendingPhone = null;
+        update();
         Toast.makeText(activity.getApplicationContext(), message, Toast.LENGTH_SHORT).show();
     }
 
-    private static void write(ContentResolver resolver, Bitmap frame) throws IOException {
-        String name = "Eye_" + System.currentTimeMillis() + ".jpg";
+    private static void write(ContentResolver resolver, Bitmap frame, long stamp, String suffix) throws IOException {
+        String name = "Eye_" + stamp + suffix + ".jpg";
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");

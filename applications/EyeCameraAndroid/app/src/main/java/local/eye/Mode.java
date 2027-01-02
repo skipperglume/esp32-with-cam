@@ -15,9 +15,9 @@ enum Mode {
         this.label = label;
     }
 
-    static Button button(Context context, Supplier<Mode> current, Consumer<Mode> select) {
+    static Button button(Context context, boolean allowHybrid, Supplier<Mode> current, Consumer<Mode> select) {
         Button button = new Button(context);
-        String[] labels = context instanceof Viewer
+        String[] labels = allowHybrid
                 ? new String[]{NONE.label, POSE.label, DETECTION.label, HYBRID.label}
                 : new String[]{NONE.label, POSE.label, DETECTION.label};
         button.setText("Mode: " + current.get().label);

@@ -18,6 +18,12 @@ In **Hybrid faces** the following controls are available.
 - **Auto-save** starts off. Enable it to save one PNG with both overlays and a matching JSON with ESP32 metadata and Android boxes for each qualifying displayed frame. Display toggles do not affect these files. Look in **Download/Eye Camera**. The counter reports completed pairs. Saving can reduce FPS and fill storage quickly. Stop or leave hybrid mode to disable it.
 - **Take photo** saves the displayed view with your current overlay choices to Pictures.
 
+## Both cameras
+
+Join the ESP32-EYE Wi-Fi network and tap **Open both cameras**. Grant phone camera access. The phone preview appears above the ESP32 preview in portrait and on the left in landscape. Each has its own **Mode** button and starts with inference off. Use **Settings** beside the ESP32 mode to adjust the board after it connects. Tap **Start** to reconnect after a disconnect.
+
+**Take both photos** saves the two displayed frames with overlays in Pictures/Eye Camera. The filenames share a timestamp and end in _Phone.jpg and _ESP32.jpg. The cameras expose independently, so the two images can differ slightly in time.
+
 ## Detection modes
 
 For **Hybrid faces**, flash [WiFiWHO](../../firmware/WiFiWHO/README.md) and choose **Open ESP32-EYE → Mode → Hybrid faces → Start**. Green solid boxes are ESP-WHO and blue dashed boxes are Android ML Kit. The app compares one VGA or QVGA JPEG at a time. Update WiFiWHO before using VGA. Both models run offline. Regular WiFiCamera firmware supports the other modes.
