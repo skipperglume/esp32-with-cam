@@ -13,6 +13,8 @@ Stop any serial camera or microphone session. Uploading replaces the running fir
 ```bash
 .buildenv/bin/pio run -d firmware/WiFiCamera -t upload --upload-port /dev/ttyUSB0
 .buildenv/bin/pio device monitor -p /dev/ttyUSB0 -b 115200
+# For executing commands like: ROTATE WIFI
+.buildenv/bin/pio device monitor -p /dev/ttyUSB0 -b 115200 --eol LF --echo
 ```
 
 Press lowercase **i** in the serial monitor to print the current SSID, password and address. On first boot the firmware saves a new password in nonvolatile storage (NVS). It survives resets. Forget the previous network on the laptop once when upgrading from the version that changed passwords on every boot. Keep the board powered. If the monitor shows a camera initialization error, check that the board is an ESP32-EYE with working PSRAM.
